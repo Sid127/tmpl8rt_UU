@@ -26,6 +26,12 @@ public:
 	Camera camera;
 	bool animating = true;
 	float anim_time = 0;
+	// Assignment 1: BVH experiment settings
+	int viewMode = 1;			// 0: albedo, 1: normals, 2: traversal steps, 3: intersection tests
+	int splitMode = 1;			// 0: midpoint split, 1: binned SAH
+	float heatMax = 64;			// heatmap scale: value that maps to full red
+	float buildTimeMs = 0;		// last BVH build time
+	void BuildBVH();
 };
 
 } // namespace Tmpl8

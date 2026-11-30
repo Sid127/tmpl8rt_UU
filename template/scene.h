@@ -55,6 +55,9 @@ public:
 	bool inside = false; // true when in medium
 };
 
+// triangle mesh + BVH (Assignment 1); needs the Ray class above
+#include "bvh.h"
+
 // -----------------------------------------------------------
 // Sphere primitive
 // Basic sphere, with explicit support for rays that start
@@ -711,7 +714,7 @@ public:
 		return 1;
 	#endif
 	}
-	void FindNearest( Ray& ray ) const
+	void FindNearest( Ray& ray, TraceStats* stats = nullptr ) const
 	{
 		// room walls - ugly shortcut for more speed
 	#ifdef SPEEDTRIX
@@ -794,6 +797,7 @@ public:
 	#endif
 		cube.Intersect( ray );
 		torus.Intersect( ray );
+		bvh.Intersect( ray, stats ); // triangle mesh
 		}
 	bool IsOccluded( const Ray& ray ) const
 	{
@@ -817,6 +821,7 @@ public:
 		if (quad.IsOccluded( ray )) return true;
 	#endif
 		if (torus.IsOccluded( ray )) return true;
+		if (bvh.IsOccluded( ray )) return true;
 		return false; // skip planes and rounded corners
 		}
 	float3 GetNormal( const int objIdx, const float3 I, const float3 wo ) const
@@ -834,6 +839,7 @@ public:
 		else if (objIdx == 2) N = sphere2.GetNormal( I );
 		else if (objIdx == 3) N = cube.GetNormal( I );
 		else if (objIdx == 10) N = torus.GetNormal( I );
+		else if (objIdx >= TRI_OBJ_BASE) N = bvh.TriNormal( objIdx - TRI_OBJ_BASE );
 		else
 		{
 			// faster to handle the 6 planes without a call to GetNormal
@@ -855,6 +861,7 @@ public:
 		if (objIdx == 2) return sphere2.GetAlbedo( I );
 		if (objIdx == 3) return cube.GetAlbedo( I );
 		if (objIdx == 10) return torus.GetAlbedo( I );
+		if (objIdx >= TRI_OBJ_BASE) return float3( 0.9f, 0.75f, 0.55f ); // mesh
 		return plane[objIdx - 4].GetAlbedo( I );
 		// once we have triangle support, we should pass objIdx and the bary-
 		// centric coordinates of the hit, instead of the intersection location.
@@ -885,6 +892,7 @@ public:
 	Cube cube;
 	Plane plane[6];
 	Torus torus;
+	BVH bvh; // triangle mesh acceleration structure
 	};
 
 	}
