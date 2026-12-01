@@ -343,6 +343,8 @@ inline uint RGBF32_to_RGB8( const float4* v )
 class TheApp
 {
 public:
+	virtual ~TheApp() = default;
+	
 	virtual void Init() { /* defined empty so we can omit it from the renderer */ }
 	virtual void Tick( float deltaTime ) = 0;
 	virtual void UI() { uiUpdated = false; }

@@ -4,7 +4,7 @@ namespace Tmpl8
 {
     enum AccelerationStructureType
     {
-        BVH,
+        Bvh,
         KdTree
     };
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AccelerationStructures/AccelerationStructureType.h"
+#include "AccelerationStructures/accelerationStructureType.h"
 
 namespace Tmpl8
 {
@@ -12,8 +12,18 @@ public:
 	void Init() override;
 
 	void Tick( float deltaTime );
-	
-	void Shutdown() { /* implement if you want to do things on shutdown */ }
+	void AccelerationStructureUI();
+
+	void Shutdown() override
+	{
+		TheApp::Shutdown();
+		
+		if (accumulator)
+		{
+			FREE64(accumulator);
+			accumulator = nullptr;
+		}
+	}
 	
 	/** Input */
 	void MouseUp( int button ) { /* implement if you want to detect mouse button presses */ }
@@ -25,10 +35,11 @@ public:
 	
 	/** Ray tracing */
 	float3 Trace( Ray& ray );
-	void AnalayzePerformance(Timer t);
+	void AnalyzePerformance(Timer t);
 
 	/** BVH */
-	void BuildBVH();
+	void InitializeAccelerationStructure();
+	void BuildAccelerationStructure();
 	
 	/** UI */
 	void UI();
@@ -47,7 +58,7 @@ public:
 	int viewMode = 1;			// 0: albedo, 1: normals, 2: traversal steps, 3: intersection tests
 	
 	/** Acceleration Structure */
-	AccelerationStructureType accelerationStructure;
+	AccelerationStructureType accelerationStructureType = Bvh;
 	
 	/** BVH Settings */
 	int splitMode = 1;			// 0: midpoint split, 1: binned SAH

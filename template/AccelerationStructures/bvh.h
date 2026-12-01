@@ -25,56 +25,14 @@ struct BVHNode
 
 enum class BVHSplit { Midpoint, SAH };
 
-class BVH
+class BVH : public AccelerationStructure
 {
 public:
 	// -------------------------------------------------------
-	// Mesh loading: Jacco Bikker's .tri format - 9 floats per line (3 vertices);
-	// the file ends with a sentinel line containing 999 values, which we skip.
-	// The mesh is recentered, uniformly scaled so that its largest extent equals
-	// 'size', and then placed at 'position'.
-	// -------------------------------------------------------
-	bool LoadMesh( const char* file, float size, float3 position )
-	{
-		ifstream f( file );
-		if (!f.is_open()) return false;
-		tris.clear();
-		float v[9];
-		while (true)
-		{
-			for (int i = 0; i < 9; i++) f >> v[i];
-			if (!f) break;
-			if (v[0] > 900) break; // sentinel
-			Tri t;
-			t.v0 = float3( v[0], v[1], v[2] );
-			t.v1 = float3( v[3], v[4], v[5] );
-			t.v2 = float3( v[6], v[7], v[8] );
-			tris.push_back( t );
-		}
-		if (tris.empty()) return false;
-		// bounds of the raw mesh
-		float3 bmin( 1e30f ), bmax( -1e30f );
-		for (const Tri& t : tris) for (const float3& p : { t.v0, t.v1, t.v2 })
-			bmin = float3( fminf( bmin.x, p.x ), fminf( bmin.y, p.y ), fminf( bmin.z, p.z ) ),
-			bmax = float3( fmaxf( bmax.x, p.x ), fmaxf( bmax.y, p.y ), fmaxf( bmax.z, p.z ) );
-		const float3 center = (bmin + bmax) * 0.5f, ext = bmax - bmin;
-		const float s = size / fmaxf( ext.x, fmaxf( ext.y, ext.z ) );
-		for (Tri& t : tris)
-		{
-			t.v0 = (t.v0 - center) * s + position;
-			t.v1 = (t.v1 - center) * s + position;
-			t.v2 = (t.v2 - center) * s + position;
-			t.centroid = (t.v0 + t.v1 + t.v2) * (1.0f / 3.0f);
-		}
-		return true;
-	}
-
-	// -------------------------------------------------------
 	// Build
 	// -------------------------------------------------------
-	void Build( BVHSplit mode = BVHSplit::SAH )
+	virtual void Build() override
 	{
-		splitMode = mode;
 		const uint N = (uint)tris.size();
 		triIdx.resize( N );
 		for (uint i = 0; i < N; i++) triIdx[i] = i;
@@ -89,7 +47,7 @@ public:
 	// -------------------------------------------------------
 	// Traversal: closest hit. Updates ray.t / ray.objIdx on hit.
 	// -------------------------------------------------------
-	void Intersect( Ray& ray, TraceStats* stats = nullptr ) const
+	void Intersect( Ray& ray, TraceStats* stats = nullptr ) const override
 	{
 		if (nodesUsed == 0) return;
 		const BVHNode* node = &nodes[0], * stack[64];
@@ -128,7 +86,7 @@ public:
 	// -------------------------------------------------------
 	// Traversal: any hit (shadow rays). Early-outs on first hit.
 	// -------------------------------------------------------
-	bool IsOccluded( const Ray& ray, TraceStats* stats = nullptr ) const
+	bool IsOccluded( const Ray& ray, TraceStats* stats = nullptr ) const override
 	{
 		if (nodesUsed == 0) return false;
 		const BVHNode* node = &nodes[0], * stack[64];
@@ -165,13 +123,6 @@ public:
 		return false;
 	}
 
-	// flat normal of a triangle (index into the original, unsorted triangle array)
-	float3 TriNormal( uint idx ) const
-	{
-		const Tri& t = tris[idx];
-		return normalize( cross( t.v1 - t.v0, t.v2 - t.v0 ) );
-	}
-
 	// -------------------------------------------------------
 	// Statistics about the tree itself (useful for the report)
 	// -------------------------------------------------------
@@ -186,8 +137,9 @@ public:
 			cost += Area( nodes[i] ) * (nodes[i].isLeaf() ? (float)nodes[i].triCount : 1.0f);
 		return cost / Area( nodes[0] );
 	}
-
-	vector<Tri> tris;
+	
+	
+	
 	vector<uint> triIdx;
 	vector<BVHNode> nodes;
 	uint nodesUsed = 0, maxDepth = 0;

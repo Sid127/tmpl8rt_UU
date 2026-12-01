@@ -1,6 +1,11 @@
 // Template, IGAD version 3
 // IGAD/NHTV/UU - Jacco Bikker - 2006-2022
 
+#ifdef _DEBUG
+#define _CRTDBG_MAP_ALLOC
+#include <crtdbg.h>
+#endif
+
 #include "precomp.h"
 
 #pragma comment( linker, "/subsystem:windows /ENTRY:mainCRTStartup" )
@@ -82,6 +87,11 @@ void ErrorCallback( int, const char* description )
 // Application entry point
 void main()
 {
+	// Check for memory leaks in debug mode
+#ifdef _DEBUG
+	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
+#endif
+	
 	// open a window
 	if (!glfwInit()) FatalError( "glfwInit failed." );
 	glfwSetErrorCallback( ErrorCallback );
@@ -350,6 +360,12 @@ void main()
 #endif
 	// close down
 	app->Shutdown();
+	delete app;
+	
+	delete shader;
+	delete screen;
+	delete renderTarget;
+	
 	Kernel::KillCL();
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplGlfw_Shutdown();

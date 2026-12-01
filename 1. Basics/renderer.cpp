@@ -1,5 +1,9 @@
 #include "precomp.h"
 
+#include "meshLoader.h"
+
+#include "AccelerationStructures/bvh.h"
+
 // -----------------------------------------------------------
 // Initialize the renderer
 // -----------------------------------------------------------
@@ -8,24 +12,55 @@ void Renderer::Init()
 	// create fp32 rgb pixel buffer to render to
 	accumulator = (float4*)MALLOC64( SCRWIDTH * SCRHEIGHT * 16 );
 	memset( accumulator, 0, SCRWIDTH * SCRHEIGHT * 16 );
-	// Assignment 1: load a triangle mesh (12,582 triangles) and build the BVH.
-	// The mesh is rescaled to 1.4 units and placed in the middle of the room.
-	if (!scene.bvh.LoadMesh( "../assets/unity.tri", 1.4f, float3( 0, -0.3f, 0.5f ) ))
+	
+	InitializeAccelerationStructure();
+	
+	if (!meshLoader::LoadMesh( "../assets/unity.tri", 1.4f, float3( 0, -0.3f, 0.5f ), scene.accelerationStructure->tris))
 		FatalError( "Could not load ../assets/unity.tri" );
-	BuildBVH();
+	
+	BuildAccelerationStructure();
+}
+
+
+void Renderer::InitializeAccelerationStructure()
+{
+	vector<Tri> tris;
+	
+	// Swap acceleration structures
+	if (scene.accelerationStructure)
+	{
+		tris = std::move(scene.accelerationStructure->tris);
+		delete scene.accelerationStructure;
+	}
+	
+	if (accelerationStructureType == Bvh)
+	{
+		BVH* bvh = new BVH();
+		bvh->tris = std::move(tris);
+		bvh->splitMode = splitMode == 0 ? BVHSplit::Midpoint : BVHSplit::SAH;
+		scene.accelerationStructure = bvh;
+	}
+	else if (accelerationStructureType == KdTree)
+	{
+		// TODO
+		// Temp so it doesnt crash
+		BVH* bvh = new BVH();
+		bvh->tris = std::move(tris);
+		bvh->splitMode = splitMode == 0 ? BVHSplit::Midpoint : BVHSplit::SAH;
+		scene.accelerationStructure = bvh;
+	}
 }
 
 // -----------------------------------------------------------
 // (Re)build the BVH using the currently selected split heuristic
 // -----------------------------------------------------------
-void Renderer::BuildBVH()
+void Renderer::BuildAccelerationStructure()
 {
 	Timer t;
-	scene.bvh.Build( splitMode == 0 ? BVHSplit::Midpoint : BVHSplit::SAH );
+	
+	scene.accelerationStructure->Build();
+	
 	buildTimeMs = t.elapsed() * 1000;
-	printf( "BVH (%s): %i tris, %u nodes, %u leaves, depth %u, SAH cost %.1f, built in %.1fms\n",
-		splitMode == 0 ? "midpoint" : "SAH", (int)scene.bvh.tris.size(), scene.bvh.nodesUsed,
-		scene.bvh.LeafCount(), scene.bvh.maxDepth, scene.bvh.SAHCost(), buildTimeMs );
 }
 
 // -----------------------------------------------------------
@@ -76,62 +111,85 @@ void Renderer::Tick( float deltaTime )
 	}
 	
 	// performance report - running average - ms, MRays/s
-	AnalayzePerformance(t);
+	AnalyzePerformance(t);
 	
 	// handle user input
 	camera.HandleInput( deltaTime );
 }
+
 // -----------------------------------------------------------
 // Update user interface (imgui)
 // -----------------------------------------------------------
 void Renderer::UI()
 {
+	ImGui::SetNextWindowPos(ImVec2(SCRWIDTH - 320.0f, 0.0f));
+	ImGui::SetNextWindowSize(ImVec2(320.0f, SCRHEIGHT));
+	
+	ImGui::Begin("Controls");
+
 	// animation toggle
 	ImGui::Checkbox( "Animate scene", &animating );
 	
 	ImGui::Combo( "View", &viewMode, "Albedo\0Normals\0Traversal steps\0Intersection tests\0" );
 	
-	int accelerationStructureIndex = accelerationStructure;
-	if (ImGui::Combo("Acceleration Structure", &accelerationStructureIndex, "BVH\0KD-Tree\0"))
-	{
-		accelerationStructure = static_cast<AccelerationStructureType>(accelerationStructureIndex);
-		
-		if (accelerationStructure == BVH)
-		{
-			BuildBVH();
-		}
-		else if (accelerationStructure == KdTree)
-		{
-			// Build it
-		}
-	}
-	
-	if (accelerationStructure == BVH)
-	{
-		if (ImGui::Combo( "BVH split", &splitMode, "Midpoint\0Binned SAH\0" ))
-			BuildBVH();
-		
-		ImGui::Text( "BVH: %u nodes, %u leaves, depth %u", scene.bvh.nodesUsed, scene.bvh.LeafCount(), scene.bvh.maxDepth );
-		ImGui::Text( "SAH cost: %.1f, build: %.1f ms", scene.bvh.SAHCost(), buildTimeMs );
-	}
-	else if (accelerationStructure == KdTree)
-	{
-		// Stuff
-	}
+	AccelerationStructureUI();
 	
 	if (viewMode >= 2) 
 		ImGui::SliderFloat( "Heatmap max", &heatMax, 1, 512 );
 	
 	/** Performance Analysis*/
-	ImGui::Text( "%5.2f ms (%.1f fps) - %.1f Mrays/s", averageMS, fps, raysPerSecond / 1000 );
+	if (ImGui::CollapsingHeader("Performance Analysis", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		ImGui::Text( "%.2f ms (%.1f fps) - %.1f Mrays/s", averageMS, fps, raysPerSecond / 1000);
+	}
 	
 	// ray query on mouse
 	Ray r = camera.GetPrimaryRay( (float)mousePos.x, (float)mousePos.y );
 	scene.FindNearest( r );
-	ImGui::Text( "Object id: %i", r.objIdx );
+	
+	if (ImGui::CollapsingHeader("Debug"))
+	{
+		ImGui::Text( "Object id: %i", r.objIdx );
+	}
+
+	ImGui::End();
 }
 
-void Renderer::AnalayzePerformance(Timer t)
+void Renderer::AccelerationStructureUI()
+{
+	if (ImGui::CollapsingHeader("Acceleration Structures", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		int accelerationStructureIndex = accelerationStructureType;
+		if (ImGui::Combo("Acceleration Structure", &accelerationStructureIndex, "BVH\0KD-Tree\0"))
+		{
+			accelerationStructureType = static_cast<AccelerationStructureType>(accelerationStructureIndex);
+		
+			InitializeAccelerationStructure();
+			BuildAccelerationStructure();
+		}
+	
+		if (accelerationStructureType == Bvh)
+		{
+			if (BVH* bvh = dynamic_cast<BVH*>(scene.accelerationStructure))
+			{
+				if (ImGui::Combo( "BVH split", &splitMode, "Midpoint\0Binned SAH\0" ))
+				{
+					bvh->splitMode = splitMode == 0 ? BVHSplit::Midpoint : BVHSplit::SAH;
+					BuildAccelerationStructure();
+				}
+			
+				ImGui::Text( "BVH: %u nodes, %u leaves, depth %u", bvh->nodesUsed, bvh->LeafCount(), bvh->maxDepth );
+				ImGui::Text( "SAH cost: %.1f, build: %.1f ms", bvh->SAHCost(), buildTimeMs );
+			}
+		}
+		else if (accelerationStructureType == KdTree)
+		{
+			// Stuff
+		}
+	}
+}
+
+void Renderer::AnalyzePerformance(Timer t)
 {
 	averageMS = (1 - alpha) * averageMS + alpha * t.elapsed() * 1000;
 	

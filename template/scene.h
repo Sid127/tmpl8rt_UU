@@ -59,6 +59,7 @@ public:
 };
 	
 // triangle mesh + BVH (Assignment 1); needs the Ray class above
+#include "AccelerationStructures/AccelerationStructure.h"
 #include "AccelerationStructures/bvh.h"
 
 // -----------------------------------------------------------
@@ -605,10 +606,17 @@ public:
 		torus = Torus( 10, 0.8f, 0.25f );						// 10: torus
 		torus.T = mat4::Translate( -0.25f, 0, 2 ) * mat4::RotateX( PI / 4 );
 		torus.invT = torus.T.Inverted();
+		
 		SetTime( 0 );
 		// Note: once we have triangle support we should get rid of the class
 		// hierarchy: virtuals reduce performance somewhat.
 	}
+	
+	~Scene()
+	{
+		delete accelerationStructure;
+	}
+	
 	void SetTime( float t )
 	{
 		// default time for the scene is simply 0. Updating/ the time per frame 
@@ -800,7 +808,7 @@ public:
 	#endif
 		cube.Intersect( ray );
 		torus.Intersect( ray );
-		bvh.Intersect( ray, stats ); // triangle mesh
+		accelerationStructure->Intersect( ray, stats ); // triangle mesh
 		}
 	bool IsOccluded( const Ray& ray ) const
 	{
@@ -824,7 +832,7 @@ public:
 		if (quad.IsOccluded( ray )) return true;
 	#endif
 		if (torus.IsOccluded( ray )) return true;
-		if (bvh.IsOccluded( ray )) return true;
+		if (accelerationStructure->IsOccluded( ray )) return true;
 		return false; // skip planes and rounded corners
 		}
 	float3 GetNormal( const int objIdx, const float3 I, const float3 wo ) const
@@ -842,7 +850,7 @@ public:
 		else if (objIdx == 2) N = sphere2.GetNormal( I );
 		else if (objIdx == 3) N = cube.GetNormal( I );
 		else if (objIdx == 10) N = torus.GetNormal( I );
-		else if (objIdx >= TRI_OBJ_BASE) N = bvh.TriNormal( objIdx - TRI_OBJ_BASE );
+		else if (objIdx >= TRI_OBJ_BASE) N = accelerationStructure->TriNormal( objIdx - TRI_OBJ_BASE );
 		else
 		{
 			// faster to handle the 6 planes without a call to GetNormal
@@ -895,7 +903,7 @@ public:
 	Cube cube;
 	Plane plane[6];
 	Torus torus;
-	BVH bvh; // triangle mesh acceleration structure
+	
+	AccelerationStructure* accelerationStructure; // triangle mesh acceleration structure
 	};
-
-	}
+}
