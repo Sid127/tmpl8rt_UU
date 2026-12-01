@@ -1,5 +1,8 @@
 #pragma once
 
+#include "TraceStats.h"
+#include "Tri.h"
+
 // -----------------------------------------------------------
 // scene.h
 // Simple test scene for ray tracing experiments. Goals:
@@ -54,9 +57,9 @@ public:
 	int objIdx = -1;
 	bool inside = false; // true when in medium
 };
-
+	
 // triangle mesh + BVH (Assignment 1); needs the Ray class above
-#include "bvh.h"
+#include "AccelerationStructures/bvh.h"
 
 // -----------------------------------------------------------
 // Sphere primitive

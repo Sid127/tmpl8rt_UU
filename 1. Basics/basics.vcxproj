@@ -152,6 +152,8 @@
     <ClInclude Include="..\lib\imgui\imstb_rectpack.h" />
     <ClInclude Include="..\lib\imgui\imstb_textedit.h" />
     <ClInclude Include="..\lib\imgui\imstb_truetype.h" />
+    <ClInclude Include="..\template\AccelerationStructures\AccelerationStructureType.h" />
+    <ClInclude Include="..\template\AccelerationStructures\bvh.h" />
     <ClInclude Include="..\template\camera.h" />
     <ClInclude Include="..\template\common.h" />
     <ClInclude Include="..\template\opencl.h" />
@@ -160,6 +162,8 @@
     <ClInclude Include="..\template\scene.h" />
     <ClInclude Include="..\template\surface.h" />
     <ClInclude Include="..\template\tmplmath.h" />
+    <ClInclude Include="..\template\TraceStats.h" />
+    <ClInclude Include="..\template\Tri.h" />
     <ClInclude Include="renderer.h" />
   </ItemGroup>
   <ItemGroup>

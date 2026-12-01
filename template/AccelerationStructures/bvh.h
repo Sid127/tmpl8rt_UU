@@ -13,21 +13,8 @@
 //  - intersectionTests : number of ray/triangle tests executed
 // -----------------------------------------------------------
 
-// per-ray counters; pass a pointer to Intersect / IsOccluded to collect them
-struct TraceStats
-{
-	uint traversalSteps = 0;
-	uint intersectionTests = 0;
-};
-
 // object ids below this value are the template primitives (0..10)
 #define TRI_OBJ_BASE 11
-
-struct Tri
-{
-	float3 v0, v1, v2;
-	float3 centroid;
-};
 
 struct BVHNode
 {

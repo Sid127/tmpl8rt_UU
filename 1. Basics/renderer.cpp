@@ -74,16 +74,13 @@ void Renderer::Tick( float deltaTime )
 			accumulator[x + y * SCRWIDTH] = pixel;
 		}
 	}
+	
 	// performance report - running average - ms, MRays/s
-	static float avg = 10, alpha = 1;
-	avg = (1 - alpha) * avg + alpha * t.elapsed() * 1000;
-	if (alpha > 0.05f) alpha *= 0.5f;
-	float fps = 1000.0f / avg, rps = (SCRWIDTH * SCRHEIGHT) / avg;
-	printf( "%5.2fms (%.1ffps) - %.1fMrays/s\n", avg, fps, rps / 1000 );
+	AnalayzePerformance(t);
+	
 	// handle user input
 	camera.HandleInput( deltaTime );
 }
-
 // -----------------------------------------------------------
 // Update user interface (imgui)
 // -----------------------------------------------------------
@@ -91,14 +88,56 @@ void Renderer::UI()
 {
 	// animation toggle
 	ImGui::Checkbox( "Animate scene", &animating );
-	// Assignment 1 controls
+	
 	ImGui::Combo( "View", &viewMode, "Albedo\0Normals\0Traversal steps\0Intersection tests\0" );
-	if (viewMode >= 2) ImGui::SliderFloat( "Heatmap max", &heatMax, 1, 512 );
-	if (ImGui::Combo( "BVH split", &splitMode, "Midpoint\0Binned SAH\0" )) BuildBVH();
-	ImGui::Text( "BVH: %u nodes, %u leaves, depth %u", scene.bvh.nodesUsed, scene.bvh.LeafCount(), scene.bvh.maxDepth );
-	ImGui::Text( "SAH cost: %.1f, build: %.1f ms", scene.bvh.SAHCost(), buildTimeMs );
+	
+	int accelerationStructureIndex = accelerationStructure;
+	if (ImGui::Combo("Acceleration Structure", &accelerationStructureIndex, "BVH\0KD-Tree\0"))
+	{
+		accelerationStructure = static_cast<AccelerationStructureType>(accelerationStructureIndex);
+		
+		if (accelerationStructure == BVH)
+		{
+			BuildBVH();
+		}
+		else if (accelerationStructure == KdTree)
+		{
+			// Build it
+		}
+	}
+	
+	if (accelerationStructure == BVH)
+	{
+		if (ImGui::Combo( "BVH split", &splitMode, "Midpoint\0Binned SAH\0" ))
+			BuildBVH();
+		
+		ImGui::Text( "BVH: %u nodes, %u leaves, depth %u", scene.bvh.nodesUsed, scene.bvh.LeafCount(), scene.bvh.maxDepth );
+		ImGui::Text( "SAH cost: %.1f, build: %.1f ms", scene.bvh.SAHCost(), buildTimeMs );
+	}
+	else if (accelerationStructure == KdTree)
+	{
+		// Stuff
+	}
+	
+	if (viewMode >= 2) 
+		ImGui::SliderFloat( "Heatmap max", &heatMax, 1, 512 );
+	
+	/** Performance Analysis*/
+	ImGui::Text( "%5.2f ms (%.1f fps) - %.1f Mrays/s", averageMS, fps, raysPerSecond / 1000 );
+	
 	// ray query on mouse
 	Ray r = camera.GetPrimaryRay( (float)mousePos.x, (float)mousePos.y );
 	scene.FindNearest( r );
 	ImGui::Text( "Object id: %i", r.objIdx );
+}
+
+void Renderer::AnalayzePerformance(Timer t)
+{
+	averageMS = (1 - alpha) * averageMS + alpha * t.elapsed() * 1000;
+	
+	if (alpha > 0.05f) 
+		alpha *= 0.5f;
+	
+	fps = 1000.0f / averageMS;
+	raysPerSecond = (SCRWIDTH * SCRHEIGHT) / averageMS;
 }
