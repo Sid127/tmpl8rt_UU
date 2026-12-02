@@ -54,6 +54,11 @@ public:
         return t > 0.0001f && t < ray.t;
     }
     
+    static float Area(float3 aabbMax, float3 aabbMin)
+    {
+        const float3 e = aabbMax - aabbMin;
+        return e.x * e.y + e.y * e.z + e.z * e.x;
+    }
+    
     vector<Tri> tris;
-    vector<uint> trisIdx;
 };

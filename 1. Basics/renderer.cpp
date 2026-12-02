@@ -3,7 +3,7 @@
 #include "meshLoader.h"
 
 #include "AccelerationStructures/bvh.h"
-#include "AccelerationStructures/NoStructure.h"
+#include "AccelerationStructures/noStructure.h"
 
 // -----------------------------------------------------------
 // Initialize the renderer
@@ -32,7 +32,6 @@ void Renderer::InitializeAccelerationStructure()
 	if (scene.accelerationStructure)
 	{
 		tris = std::move(scene.accelerationStructure->tris);
-		trisIdx = std::move(scene.accelerationStructure->trisIdx);
 		
 		delete scene.accelerationStructure;
 	}
@@ -57,7 +56,6 @@ void Renderer::InitializeAccelerationStructure()
 	{
 		NoStructure* noStructure = new NoStructure();
 		noStructure->tris = std::move(tris);
-		noStructure->trisIdx = std::move(trisIdx);
 		scene.accelerationStructure = noStructure;
 	}
 }

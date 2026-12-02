@@ -153,6 +153,7 @@ public:
 	// Statistics about the tree itself (useful for the report)
 	// -------------------------------------------------------
 	uint LeafCount() const { uint c = 0; for (uint i = 0; i < nodesUsed; i++) if (nodes[i].isLeaf()) c++; return c; }
+	
 	// expected traversal cost in the SAH sense (traversal cost 1 per inner node, 1 per triangle test),
 	// normalized by the root area. Lower is better; handy for comparing build heuristics in the report.
 	float SAHCost() const
@@ -160,21 +161,17 @@ public:
 		if (!nodesUsed) return 0;
 		float cost = 0;
 		for (uint i = 0; i < nodesUsed; i++)
-			cost += Area( nodes[i] ) * (nodes[i].isLeaf() ? (float)nodes[i].triCount : 1.0f);
-		return cost / Area( nodes[0] );
+			cost += Area(nodes[i].aabbMax, nodes[i].aabbMin) * (nodes[i].isLeaf() ? (float)nodes[i].triCount : 1.0f);
+		return cost / Area(nodes[0].aabbMax, nodes[0].aabbMin);
 	}
+	
+	vector<uint> trisIdx;
 	
 	vector<BVHNode> nodes;
 	uint nodesUsed = 0, maxDepth = 0;
 	BVHSplit splitMode = BVHSplit::SAH;
 
 private:
-	static float Area( const BVHNode& n )
-	{
-		const float3 e = n.aabbMax - n.aabbMin;
-		return e.x * e.y + e.y * e.z + e.z * e.x;
-	}
-
 	// ray/AABB slab test; returns entry distance, or 1e30f on a miss
 	static float IntersectAABB( const Ray& ray, const float3& bmin, const float3& bmax )
 	{
@@ -261,7 +258,7 @@ private:
 		if (splitMode == BVHSplit::SAH)
 		{
 			const float splitCost = FindBestSplitPlane( node, axis, splitPos );
-			const float noSplitCost = (float)node.triCount * Area( node );
+			const float noSplitCost = (float)node.triCount * Area(node.aabbMax, node.aabbMin);
 			if (splitCost >= noSplitCost) return; // not worth splitting: leaf
 		}
 		else

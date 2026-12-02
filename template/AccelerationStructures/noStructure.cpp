@@ -1,5 +1,5 @@
 #include "precomp.h"
-#include "NoStructure.h"
+#include "noStructure.h"
 
 void NoStructure::Build()
 {
@@ -17,14 +17,12 @@ void NoStructure::Intersect(Ray& ray, TraceStats* stats) const
 
 bool NoStructure::IsOccluded(const Ray& ray, TraceStats* stats) const
 {
-    for (uint i = 0; i < tris.size(); i++)
+    for (Tri tri : tris)
     {
-        const uint idx = trisIdx[i];
-        
         if (stats) 
             stats->intersectionTests++;
         
-        if (TriOccludes(ray, tris[idx])) 
+        if (TriOccludes(ray, tri)) 
             return true;
     }
     

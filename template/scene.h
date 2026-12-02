@@ -59,7 +59,7 @@ public:
 };
 	
 // triangle mesh + BVH (Assignment 1); needs the Ray class above
-#include "AccelerationStructures/AccelerationStructure.h"
+#include "AccelerationStructures/accelerationStructure.h"
 #include "AccelerationStructures/bvh.h"
 
 // -----------------------------------------------------------
