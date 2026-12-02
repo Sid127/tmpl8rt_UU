@@ -3,6 +3,7 @@
 #include "meshLoader.h"
 
 #include "AccelerationStructures/bvh.h"
+#include "AccelerationStructures/NoStructure.h"
 
 // -----------------------------------------------------------
 // Initialize the renderer
@@ -25,11 +26,14 @@ void Renderer::Init()
 void Renderer::InitializeAccelerationStructure()
 {
 	vector<Tri> tris;
+	vector<uint> trisIdx;
 	
 	// Swap acceleration structures
 	if (scene.accelerationStructure)
 	{
 		tris = std::move(scene.accelerationStructure->tris);
+		trisIdx = std::move(scene.accelerationStructure->trisIdx);
+		
 		delete scene.accelerationStructure;
 	}
 	
@@ -48,6 +52,13 @@ void Renderer::InitializeAccelerationStructure()
 		bvh->tris = std::move(tris);
 		bvh->splitMode = splitMode == 0 ? BVHSplit::Midpoint : BVHSplit::SAH;
 		scene.accelerationStructure = bvh;
+	}
+	else // No acceleration structure
+	{
+		NoStructure* noStructure = new NoStructure();
+		noStructure->tris = std::move(tris);
+		noStructure->trisIdx = std::move(trisIdx);
+		scene.accelerationStructure = noStructure;
 	}
 }
 
@@ -77,14 +88,21 @@ float3 Renderer::Trace( Ray& ray )
 		const float s = v < 1 ? v : 1;
 		return float3( s, 1 - s, 0 );
 	}
-	if (ray.objIdx == -1) return 0; // or a fancy sky color
+	
+	if (ray.objIdx == -1)
+		return 0; // or a fancy sky color
+	
 	float3 I = ray.O + ray.t * ray.D;
 	float3 N = scene.GetNormal( ray.objIdx, I, ray.D );
 	float3 albedo = scene.GetAlbedo( ray.objIdx, I );
 	/* visualize normal */ // return (N + 1) * 0.5f;
+	
 	/* visualize distance */ // return 0.1f * float3( ray.t, ray.t, ray.t );
-	if (viewMode == 1) return (N + 1) * 0.5f; // normals
-	/* visualize albedo */ return albedo;
+	if (viewMode == 1) 
+		return (N + 1) * 0.5f;
+	
+	/* visualize albedo */ 
+	return albedo;
 }
 
 // -----------------------------------------------------------
@@ -160,7 +178,7 @@ void Renderer::AccelerationStructureUI()
 	if (ImGui::CollapsingHeader("Acceleration Structures", ImGuiTreeNodeFlags_DefaultOpen))
 	{
 		int accelerationStructureIndex = accelerationStructureType;
-		if (ImGui::Combo("Acceleration Structure", &accelerationStructureIndex, "BVH\0KD-Tree\0"))
+		if (ImGui::Combo("Acceleration Structure", &accelerationStructureIndex, "BVH\0KD-Tree\0None\0"))
 		{
 			accelerationStructureType = static_cast<AccelerationStructureType>(accelerationStructureIndex);
 		
@@ -185,6 +203,10 @@ void Renderer::AccelerationStructureUI()
 		else if (accelerationStructureType == KdTree)
 		{
 			// Stuff
+		}
+		else // No acceleration structure
+		{
+			
 		}
 	}
 }

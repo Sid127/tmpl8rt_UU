@@ -132,6 +132,7 @@
     <ClCompile Include="..\lib\imgui\imgui_impl_opengl3.cpp" />
     <ClCompile Include="..\lib\imgui\imgui_tables.cpp" />
     <ClCompile Include="..\lib\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\template\AccelerationStructures\NoStructure.cpp" />
     <ClCompile Include="..\template\meshLoader.cpp" />
     <ClCompile Include="..\template\opencl.cpp" />
     <ClCompile Include="..\template\opengl.cpp" />
@@ -156,6 +157,7 @@
     <ClInclude Include="..\template\AccelerationStructures\AccelerationStructure.h" />
     <ClInclude Include="..\template\AccelerationStructures\AccelerationStructureType.h" />
     <ClInclude Include="..\template\AccelerationStructures\bvh.h" />
+    <ClInclude Include="..\template\AccelerationStructures\NoStructure.h" />
     <ClInclude Include="..\template\camera.h" />
     <ClInclude Include="..\template\common.h" />
     <ClInclude Include="..\template\meshLoader.h" />

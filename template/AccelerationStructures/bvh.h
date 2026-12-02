@@ -13,9 +13,6 @@
 //  - intersectionTests : number of ray/triangle tests executed
 // -----------------------------------------------------------
 
-// object ids below this value are the template primitives (0..10)
-#define TRI_OBJ_BASE 11
-
 struct BVHNode
 {
 	float3 aabbMin; uint leftFirst; // inner node: index of left child (right = left + 1); leaf: first triIdx entry
@@ -31,11 +28,11 @@ public:
 	// -------------------------------------------------------
 	// Build
 	// -------------------------------------------------------
-	virtual void Build() override
+	void Build() override
 	{
 		const uint N = (uint)tris.size();
-		triIdx.resize( N );
-		for (uint i = 0; i < N; i++) triIdx[i] = i;
+		trisIdx.resize( N );
+		for (uint i = 0; i < N; i++) trisIdx[i] = i;
 		nodes.assign( 2 * N, BVHNode() );
 		nodesUsed = 1, maxDepth = 0;
 		BVHNode& root = nodes[0];
@@ -49,36 +46,55 @@ public:
 	// -------------------------------------------------------
 	void Intersect( Ray& ray, TraceStats* stats = nullptr ) const override
 	{
-		if (nodesUsed == 0) return;
+		if (nodesUsed == 0) 
+			return;
+		
 		const BVHNode* node = &nodes[0], * stack[64];
 		uint sp = 0;
-		while (1)
+		while (true)
 		{
 			if (stats) stats->traversalSteps++;
 			if (node->isLeaf())
 			{
 				for (uint i = 0; i < node->triCount; i++)
 				{
-					const uint idx = triIdx[node->leftFirst + i];
-					if (stats) stats->intersectionTests++;
+					const uint idx = trisIdx[node->leftFirst + i];
+					
+					if (stats) 
+						stats->intersectionTests++;
+					
 					IntersectTri( ray, tris[idx], idx );
 				}
-				if (sp == 0) break; else node = stack[--sp];
+				
+				if (sp == 0) 
+					break;
+				
+				node = stack[--sp];
+				
 				continue;
 			}
 			const BVHNode* child1 = &nodes[node->leftFirst];
 			const BVHNode* child2 = &nodes[node->leftFirst + 1];
 			float dist1 = IntersectAABB( ray, child1->aabbMin, child1->aabbMax );
 			float dist2 = IntersectAABB( ray, child2->aabbMin, child2->aabbMax );
-			if (dist1 > dist2) { swap( dist1, dist2 ); swap( child1, child2 ); }
+			if (dist1 > dist2) 
+			{ 
+				swap( dist1, dist2 );
+				swap( child1, child2 );
+			}
+			
 			if (dist1 == 1e30f)
 			{
-				if (sp == 0) break; else node = stack[--sp];
+				if (sp == 0) 
+					break;
+				
+				node = stack[--sp];
 			}
 			else
 			{
 				node = child1;
-				if (dist2 != 1e30f) stack[sp++] = child2;
+				if (dist2 != 1e30f) 
+					stack[sp++] = child2;
 			}
 		}
 	}
@@ -88,21 +104,27 @@ public:
 	// -------------------------------------------------------
 	bool IsOccluded( const Ray& ray, TraceStats* stats = nullptr ) const override
 	{
-		if (nodesUsed == 0) return false;
+		if (nodesUsed == 0) 
+			return false;
+		
 		const BVHNode* node = &nodes[0], * stack[64];
 		uint sp = 0;
-		while (1)
+		while (true)
 		{
 			if (stats) stats->traversalSteps++;
 			if (node->isLeaf())
 			{
 				for (uint i = 0; i < node->triCount; i++)
 				{
-					const uint idx = triIdx[node->leftFirst + i];
+					const uint idx = trisIdx[node->leftFirst + i];
 					if (stats) stats->intersectionTests++;
 					if (TriOccludes( ray, tris[idx] )) return true;
 				}
-				if (sp == 0) break; else node = stack[--sp];
+				if (sp == 0) 
+					break;
+				
+				node = stack[--sp];
+				
 				continue;
 			}
 			const BVHNode* child1 = &nodes[node->leftFirst];
@@ -112,12 +134,16 @@ public:
 			if (dist1 > dist2) { swap( dist1, dist2 ); swap( child1, child2 ); }
 			if (dist1 == 1e30f)
 			{
-				if (sp == 0) break; else node = stack[--sp];
+				if (sp == 0)
+					break;
+				
+				node = stack[--sp];
 			}
 			else
 			{
 				node = child1;
-				if (dist2 != 1e30f) stack[sp++] = child2;
+				if (dist2 != 1e30f)
+					stack[sp++] = child2;
 			}
 		}
 		return false;
@@ -138,9 +164,6 @@ public:
 		return cost / Area( nodes[0] );
 	}
 	
-	
-	
-	vector<uint> triIdx;
 	vector<BVHNode> nodes;
 	uint nodesUsed = 0, maxDepth = 0;
 	BVHSplit splitMode = BVHSplit::SAH;
@@ -164,47 +187,13 @@ private:
 		if (tmax >= tmin && tmin < ray.t && tmax > 0) return tmin; else return 1e30f;
 	}
 
-	// Moller-Trumbore
-	static void IntersectTri( Ray& ray, const Tri& tri, const uint idx )
-	{
-		const float3 edge1 = tri.v1 - tri.v0, edge2 = tri.v2 - tri.v0;
-		const float3 h = cross( ray.D, edge2 );
-		const float a = dot( edge1, h );
-		if (a > -0.00001f && a < 0.00001f) return; // ray parallel to triangle
-		const float f = 1 / a;
-		const float3 s = ray.O - tri.v0;
-		const float u = f * dot( s, h );
-		if (u < 0 || u > 1) return;
-		const float3 q = cross( s, edge1 );
-		const float v = f * dot( ray.D, q );
-		if (v < 0 || u + v > 1) return;
-		const float t = f * dot( edge2, q );
-		if (t > 0.0001f && t < ray.t) ray.t = t, ray.objIdx = TRI_OBJ_BASE + (int)idx;
-	}
-	static bool TriOccludes( const Ray& ray, const Tri& tri )
-	{
-		const float3 edge1 = tri.v1 - tri.v0, edge2 = tri.v2 - tri.v0;
-		const float3 h = cross( ray.D, edge2 );
-		const float a = dot( edge1, h );
-		if (a > -0.00001f && a < 0.00001f) return false;
-		const float f = 1 / a;
-		const float3 s = ray.O - tri.v0;
-		const float u = f * dot( s, h );
-		if (u < 0 || u > 1) return false;
-		const float3 q = cross( s, edge1 );
-		const float v = f * dot( ray.D, q );
-		if (v < 0 || u + v > 1) return false;
-		const float t = f * dot( edge2, q );
-		return t > 0.0001f && t < ray.t;
-	}
-
 	void UpdateNodeBounds( uint nodeIdx )
 	{
 		BVHNode& node = nodes[nodeIdx];
 		node.aabbMin = float3( 1e30f ), node.aabbMax = float3( -1e30f );
 		for (uint i = 0; i < node.triCount; i++)
 		{
-			const Tri& t = tris[triIdx[node.leftFirst + i]];
+			const Tri& t = tris[trisIdx[node.leftFirst + i]];
 			for (const float3& p : { t.v0, t.v1, t.v2 })
 				node.aabbMin = float3( fminf( node.aabbMin.x, p.x ), fminf( node.aabbMin.y, p.y ), fminf( node.aabbMin.z, p.z ) ),
 				node.aabbMax = float3( fmaxf( node.aabbMax.x, p.x ), fmaxf( node.aabbMax.y, p.y ), fmaxf( node.aabbMax.z, p.z ) );
@@ -221,7 +210,7 @@ private:
 			float bmin = 1e30f, bmax = -1e30f;
 			for (uint i = 0; i < node.triCount; i++)
 			{
-				const float c = tris[triIdx[node.leftFirst + i]].centroid.cell[a];
+				const float c = tris[trisIdx[node.leftFirst + i]].centroid.cell[a];
 				bmin = fminf( bmin, c ), bmax = fmaxf( bmax, c );
 			}
 			if (bmax == bmin) continue;
@@ -229,7 +218,7 @@ private:
 			const float scale = BINS / (bmax - bmin);
 			for (uint i = 0; i < node.triCount; i++)
 			{
-				const Tri& t = tris[triIdx[node.leftFirst + i]];
+				const Tri& t = tris[trisIdx[node.leftFirst + i]];
 				const int b = min( BINS - 1, (int)((t.centroid.cell[a] - bmin) * scale) );
 				bin[b].count++;
 				for (const float3& p : { t.v0, t.v1, t.v2 })
@@ -288,8 +277,8 @@ private:
 		int i = node.leftFirst, j = i + node.triCount - 1;
 		while (i <= j)
 		{
-			if (tris[triIdx[i]].centroid.cell[axis] < splitPos) i++;
-			else swap( triIdx[i], triIdx[j--] );
+			if (tris[trisIdx[i]].centroid.cell[axis] < splitPos) i++;
+			else swap( trisIdx[i], trisIdx[j--] );
 		}
 		const uint leftCount = i - node.leftFirst;
 		if (leftCount == 0 || leftCount == node.triCount) return; // degenerate: leaf
