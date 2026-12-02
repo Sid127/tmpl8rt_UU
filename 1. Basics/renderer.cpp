@@ -3,6 +3,7 @@
 #include "meshLoader.h"
 
 #include "AccelerationStructures/bvh.h"
+#include "AccelerationStructures/kdTree.h"
 #include "AccelerationStructures/noStructure.h"
 
 // -----------------------------------------------------------
@@ -43,14 +44,11 @@ void Renderer::InitializeAccelerationStructure()
 		bvh->splitMode = splitMode == 0 ? BVHSplit::Midpoint : BVHSplit::SAH;
 		scene.accelerationStructure = bvh;
 	}
-	else if (accelerationStructureType == KdTree)
+	else if (accelerationStructureType == KDTree)
 	{
-		// TODO
-		// Temp so it doesnt crash
-		BVH* bvh = new BVH();
-		bvh->tris = std::move(tris);
-		bvh->splitMode = splitMode == 0 ? BVHSplit::Midpoint : BVHSplit::SAH;
-		scene.accelerationStructure = bvh;
+		KdTree* kdTree = new ::KdTree();
+		kdTree->tris = std::move(tris);
+		scene.accelerationStructure = kdTree;
 	}
 	else // No acceleration structure
 	{
@@ -198,9 +196,13 @@ void Renderer::AccelerationStructureUI()
 				ImGui::Text( "SAH cost: %.1f, build: %.1f ms", bvh->SAHCost(), buildTimeMs );
 			}
 		}
-		else if (accelerationStructureType == KdTree)
+		else if (accelerationStructureType == KDTree)
 		{
-			// Stuff
+			if (KdTree* kdTree = dynamic_cast<KdTree*>(scene.accelerationStructure))
+			{
+				ImGui::Text( "KD-Tree: %u nodes, %u leaves, depth %u", kdTree->nodeCount, kdTree->leafCount, kdTree->maxDepth );
+				ImGui::Text( "build: %.1f ms", buildTimeMs );
+			}
 		}
 		else // No acceleration structure
 		{
@@ -219,3 +221,4 @@ void Renderer::AnalyzePerformance(Timer t)
 	fps = 1000.0f / averageMS;
 	raysPerSecond = (SCRWIDTH * SCRHEIGHT) / averageMS;
 }
+

@@ -19,6 +19,33 @@ public:
         return normalize( cross( t.v1 - t.v0, t.v2 - t.v0 ) );
     }
     
+    vector<Tri> tris;
+    
+protected:
+    // ray/AABB slab test; returns entry distance, or 1e30f on a miss
+    static float IntersectAABB( const Ray& ray, const float3& aabbmin, const float3& aabbmax, float& tMin, float& tMax)
+    {
+        const float tx1 = (aabbmin.x - ray.O.x) * ray.rD.x, tx2 = (aabbmax.x - ray.O.x) * ray.rD.x;
+        
+        tMin = fminf( tx1, tx2 );
+        tMax = fmaxf( tx1, tx2 );
+        
+        const float ty1 = (aabbmin.y - ray.O.y) * ray.rD.y, ty2 = (aabbmax.y - ray.O.y) * ray.rD.y;
+        
+        tMin = fmaxf( tMin, fminf( ty1, ty2 ) );
+        tMax = fminf( tMax, fmaxf( ty1, ty2 ) );
+        
+        const float tz1 = (aabbmin.z - ray.O.z) * ray.rD.z, tz2 = (aabbmax.z - ray.O.z) * ray.rD.z;
+        
+        tMin = fmaxf( tMin, fminf( tz1, tz2 ) );
+        tMax = fminf( tMax, fmaxf( tz1, tz2 ) );
+        
+        if (tMax >= tMin && tMin < ray.t && tMax > 0)
+            return tMin;
+        
+        return 1e30f;
+    }
+    
     // Moller-Trumbore
     static void IntersectTri(Ray& ray, const Tri& tri, const uint idx)
     {
@@ -59,6 +86,4 @@ public:
         const float3 e = aabbMax - aabbMin;
         return e.x * e.y + e.y * e.z + e.z * e.x;
     }
-    
-    vector<Tri> tris;
 };

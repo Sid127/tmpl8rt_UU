@@ -53,7 +53,9 @@ public:
 		uint sp = 0;
 		while (true)
 		{
-			if (stats) stats->traversalSteps++;
+			if (stats) 
+				stats->traversalSteps++;
+			
 			if (node->isLeaf())
 			{
 				for (uint i = 0; i < node->triCount; i++)
@@ -75,8 +77,11 @@ public:
 			}
 			const BVHNode* child1 = &nodes[node->leftFirst];
 			const BVHNode* child2 = &nodes[node->leftFirst + 1];
-			float dist1 = IntersectAABB( ray, child1->aabbMin, child1->aabbMax );
-			float dist2 = IntersectAABB( ray, child2->aabbMin, child2->aabbMax );
+			
+			float tMinDis, tMaxDis;
+			
+			float dist1 = IntersectAABB( ray, child1->aabbMin, child1->aabbMax, tMinDis, tMaxDis);
+			float dist2 = IntersectAABB( ray, child2->aabbMin, child2->aabbMax, tMinDis, tMaxDis);
 			if (dist1 > dist2) 
 			{ 
 				swap( dist1, dist2 );
@@ -129,8 +134,11 @@ public:
 			}
 			const BVHNode* child1 = &nodes[node->leftFirst];
 			const BVHNode* child2 = &nodes[node->leftFirst + 1];
-			float dist1 = IntersectAABB( ray, child1->aabbMin, child1->aabbMax );
-			float dist2 = IntersectAABB( ray, child2->aabbMin, child2->aabbMax );
+			
+			float tMin, tMax;
+			float dist1 = IntersectAABB( ray, child1->aabbMin, child1->aabbMax, tMin, tMax);
+			float dist2 = IntersectAABB( ray, child2->aabbMin, child2->aabbMax, tMin, tMax);
+			
 			if (dist1 > dist2) { swap( dist1, dist2 ); swap( child1, child2 ); }
 			if (dist1 == 1e30f)
 			{
@@ -172,18 +180,6 @@ public:
 	BVHSplit splitMode = BVHSplit::SAH;
 
 private:
-	// ray/AABB slab test; returns entry distance, or 1e30f on a miss
-	static float IntersectAABB( const Ray& ray, const float3& bmin, const float3& bmax )
-	{
-		const float tx1 = (bmin.x - ray.O.x) * ray.rD.x, tx2 = (bmax.x - ray.O.x) * ray.rD.x;
-		float tmin = fminf( tx1, tx2 ), tmax = fmaxf( tx1, tx2 );
-		const float ty1 = (bmin.y - ray.O.y) * ray.rD.y, ty2 = (bmax.y - ray.O.y) * ray.rD.y;
-		tmin = fmaxf( tmin, fminf( ty1, ty2 ) ), tmax = fminf( tmax, fmaxf( ty1, ty2 ) );
-		const float tz1 = (bmin.z - ray.O.z) * ray.rD.z, tz2 = (bmax.z - ray.O.z) * ray.rD.z;
-		tmin = fmaxf( tmin, fminf( tz1, tz2 ) ), tmax = fminf( tmax, fmaxf( tz1, tz2 ) );
-		if (tmax >= tmin && tmin < ray.t && tmax > 0) return tmin; else return 1e30f;
-	}
-
 	void UpdateNodeBounds( uint nodeIdx )
 	{
 		BVHNode& node = nodes[nodeIdx];

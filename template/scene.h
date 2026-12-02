@@ -1,7 +1,7 @@
 #pragma once
 
-#include "TraceStats.h"
-#include "Tri.h"
+#include "traceStats.h"
+#include "tri.h"
 
 // -----------------------------------------------------------
 // scene.h
