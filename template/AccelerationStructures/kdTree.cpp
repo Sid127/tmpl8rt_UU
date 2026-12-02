@@ -7,12 +7,9 @@ void KdTree::Build()
     nodeCount = 0;
     leafCount = 0;
     maxDepth = 0;
-    emptyLeaves = 0;
-    triangleRefCount = 0;
     
     // From https://www.pbr-book.org/3ed-2018/Primitives_and_Intersection_Acceleration/Kd-Tree_Accelerator
-    maxAllowedDepth =
-        8 + 1.3 * std::log2(tris.size());
+    maxAllowedDepth = 8 + 1.3 * std::log2(tris.size());
     
     root = make_unique<KDNode>();
     
@@ -22,11 +19,9 @@ void KdTree::Build()
         root->trisIdx[i] = i;
     }
     
-    UpdateNodeBoundsOfRoot(*root);
+    InitializeAABB(*root);
     
     RecBuild(*root);
-    
-    printf("empty leaves: %u, triangle ref count: %u", emptyLeaves, triangleRefCount);
 }
 
 // Largely based on https://www.pbr-book.org/3ed-2018/Primitives_and_Intersection_Acceleration/Kd-Tree_Accelerator
@@ -118,7 +113,7 @@ void KdTree::Intersect(Ray& ray, TraceStats* stats) const
 
 bool KdTree::IsOccluded(const Ray& ray, TraceStats* stats) const
 {
-    // TODO
+    // TODO?: Not needed unless we want shading
     return false;
 }
 
@@ -127,20 +122,17 @@ void KdTree::RecBuild(KDNode& node, uint depth)
     nodeCount++;
     maxDepth = max(maxDepth, depth);
     
-    float minSplitCost;
+    float splitCost;
     bool planarLeft;
-    vector<IndexedClippedTriangle> clippedTriangles;
-    const auto [axis, splitPos] = FindPlane(node, minSplitCost, planarLeft, clippedTriangles);
     
-    if (Terminate(node, minSplitCost, depth))
+    // We store the clipped triangles here such that we can reuse them to determine which triangles belong to which side later.
+    vector<pair<uint, ClippedPolygon>> clippedTriangles;
+    const auto [axis, splitPos] = FindPlane(node, splitCost, planarLeft, clippedTriangles);
+    
+    if (Terminate(node, splitCost, depth))
     {
         leafCount++;
-        triangleRefCount += node.trisIdx.size();
-        
-        if (node.trisIdx.empty())
-        {
-            emptyLeaves += 1;
-        }
+
         return;
     }
     
@@ -151,13 +143,13 @@ void KdTree::RecBuild(KDNode& node, uint depth)
     UpdateNodeBounds(*node.right, node, { axis, splitPos }, false);
 
     // Reuse the polygons already clipped to this node to classify the children.
-    for (const IndexedClippedTriangle& clipped : clippedTriangles)
+    for (const pair<uint, ClippedPolygon>& clipped : clippedTriangles)
     {
         float clippedMin = FLT_MAX;
         float clippedMax = -FLT_MAX;
-        for (size_t i = 0; i < clipped.polygon.count; ++i)
+        for (size_t i = 0; i < clipped.second.count; ++i)
         {
-            const float coordinate = clipped.polygon.vertices[i].cell[axis];
+            const float coordinate = clipped.second.vertices[i].cell[axis];
             clippedMin = fminf(clippedMin, coordinate);
             clippedMax = fmaxf(clippedMax, coordinate);
         }
@@ -165,15 +157,15 @@ void KdTree::RecBuild(KDNode& node, uint depth)
         const bool planarOnAxis = clippedMax - clippedMin <= 1e-6f;
         if (planarOnAxis && clippedMin == splitPos)
         {
-            if (planarLeft) node.left->trisIdx.push_back(clipped.triIdx);
-            else node.right->trisIdx.push_back(clipped.triIdx);
+            if (planarLeft) node.left->trisIdx.push_back(clipped.first);
+            else node.right->trisIdx.push_back(clipped.first);
         }
         else
         {
             // A planar triangle at another coordinate belongs to that side;
             // only triangles planar exactly at this split use planarLeft.
-            if (clippedMin < splitPos) node.left->trisIdx.push_back(clipped.triIdx);
-            if (clippedMax > splitPos) node.right->trisIdx.push_back(clipped.triIdx);
+            if (clippedMin < splitPos) node.left->trisIdx.push_back(clipped.first);
+            if (clippedMax > splitPos) node.right->trisIdx.push_back(clipped.first);
         }
     }
     
@@ -218,26 +210,27 @@ float KdTree::EvaluateSplitCost(const KDNode& node, uint8_t axis, float position
 }
 
 std::pair<uint8_t, float> KdTree::FindPlane(const KDNode& node, float& minSplitCost,
-    bool& planarLeft, vector<IndexedClippedTriangle>& clippedTriangles) const
+    bool& planarLeft, vector<pair<uint, ClippedPolygon>>& clippedTriangles) const
 {
     float bestCost = FLT_MAX;
     
-    // The axis where the best 
+    // The best plane found till now.
     uint8_t bestAxis = 0;
     float bestPosition = 0.0f;
+    
     planarLeft = true;
     clippedTriangles.clear();
-
     
-    // Clip once per triangle and reuse the result for all three axis sweeps.
     clippedTriangles.reserve(node.trisIdx.size());
     for (const uint idx : node.trisIdx)
     {
-        clippedTriangles.emplace_back();
-        IndexedClippedTriangle& clipped = clippedTriangles.back();
-        clipped.triIdx = idx;
-        ClipTriangleToBox(tris[idx], node, clipped.polygon);
-        if (clipped.polygon.count == 0) clippedTriangles.pop_back();
+        pair<uint, ClippedPolygon> clipped;
+        clipped.first = idx;
+        
+        ClipTriangleToBox(tris[idx], node, clipped.second);
+        
+        if (clipped.second.count > 0)
+            clippedTriangles.push_back(clipped);
     }
 
     vector<PlaneSweepEvent> events;
@@ -249,14 +242,14 @@ std::pair<uint8_t, float> KdTree::FindPlane(const KDNode& node, float& minSplitC
         events.clear();
         
         // Populate and sort the event queue from the cached clipped polygons.
-        for (const IndexedClippedTriangle& clipped : clippedTriangles)
+        for (const pair<uint, ClippedPolygon>& clipped : clippedTriangles)
         {
             float max = -FLT_MAX;
             float min = FLT_MAX;
             
-            for (size_t i = 0; i < clipped.polygon.count; ++i)
+            for (size_t i = 0; i < clipped.second.count; ++i)
             {
-                const float3& v = clipped.polygon.vertices[i];
+                const float3& v = clipped.second.vertices[i];
                 max = fmaxf(v.cell[d], max);
                 min = fminf(v.cell[d], min);
             }
@@ -264,12 +257,12 @@ std::pair<uint8_t, float> KdTree::FindPlane(const KDNode& node, float& minSplitC
             // Planar event
             if (max - min <= 1e-6f)
             {
-                events.push_back({ clipped.triIdx, min, Planar });
+                events.push_back({ clipped.first, min, Planar });
             }
             else
             {
-                events.push_back({ clipped.triIdx, min, Start });
-                events.push_back({ clipped.triIdx, max, End });
+                events.push_back({ clipped.first, min, Start });
+                events.push_back({ clipped.first, max, End });
             }
         }
         
@@ -346,14 +339,16 @@ std::pair<uint8_t, float> KdTree::FindPlane(const KDNode& node, float& minSplitC
     return { bestAxis, bestPosition };
 }
 
-void KdTree::ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon& output)
+void KdTree::ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon& outPolygon)
 {
-    output.vertices[0] = tri.v0;
-    output.vertices[1] = tri.v1;
-    output.vertices[2] = tri.v2;
-    output.count = 3;
+    outPolygon.vertices[0] = tri.v0;
+    outPolygon.vertices[1] = tri.v1;
+    outPolygon.vertices[2] = tri.v2;
+    outPolygon.count = 3;
+    
+    // We swap buffers around such that we do not have to allocate on the heap, which tanks performance.
     ClippedPolygon scratch;
-    ClippedPolygon* current = &output;
+    ClippedPolygon* current = &outPolygon;
     ClippedPolygon* next = &scratch;
     
     // Alternate buffers to avoid copying the fixed-size polygon after each plane.
@@ -361,14 +356,22 @@ void KdTree::ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon
     {
         ClipPolygonToPlane(*current, *next, axis, box.aabbMin.cell[axis], true);
         std::swap(current, next);
-        if (current->count == 0) { output.count = 0; return; }
+        
+        if (current->count == 0)
+        {
+            outPolygon.count = 0;
+            return;
+        }
 
         ClipPolygonToPlane(*current, *next, axis, box.aabbMax.cell[axis], false);
         std::swap(current, next);
-        if (current->count == 0) { output.count = 0; return; }
+        
+        if (current->count == 0)
+        {
+            outPolygon.count = 0;
+            return;
+        }
     }
-
-    // There are six clipping planes, so the final buffer is output again.
 }
 
 void KdTree::ClipPolygonToPlane(const ClippedPolygon& input, ClippedPolygon& output,
@@ -403,20 +406,20 @@ void KdTree::ClipPolygonToPlane(const ClippedPolygon& input, ClippedPolygon& out
                 (nextVertex.cell[planeAxis] - prevVertex.cell[planeAxis]);
             
             float3 intersection = prevVertex + (nextVertex - prevVertex) * t;
-            // Keep clipped vertices exactly on the clipping plane. This
-            // preserves exact planar-event classification after clipping.
+   
             intersection.cell[planeAxis] = planeHeight;
             append(intersection);
         }
 
-        if (nextVertexInside) append(nextVertex);
+        if (nextVertexInside) 
+            append(nextVertex);
 
         prevVertex = nextVertex;
         prevVertexInside = nextVertexInside;
     }
 }
 
-void KdTree::UpdateNodeBoundsOfRoot(KDNode& node) const
+void KdTree::InitializeAABB(KDNode& node) const
 {
     node.aabbMin = float3( 1e30f );
     node.aabbMax = float3( -1e30f );

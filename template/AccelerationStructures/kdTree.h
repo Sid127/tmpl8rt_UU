@@ -1,5 +1,10 @@
 #pragma once
 
+/**
+ * A node in the KDTree.
+ * It contains the AABB, its children, and
+ * the id's of the triangles it contains (null for inner nodes after building).
+ */
 struct KDNode
 {
     float3 aabbMax;
@@ -10,8 +15,6 @@ struct KDNode
     
     // Contains nothing if KDNode is an inner node
     vector<uint> trisIdx;
-    
-    
     
     bool IsLeaf() const
     {
@@ -43,22 +46,18 @@ struct PlaneSweepEvent
 struct ClippedPolygon
 {
     float3 vertices[9];
-    size_t count = 0;
+    uint count = 0;
 };
 
-struct IndexedClippedTriangle
-{
-    uint triIdx;
-    ClippedPolygon polygon;
-};
-
+// A queue element for traversing the KDTree to find intersections.
+// It contains its respective node, and the min and max values along the plane's axis that intersected the ray.
 struct KdToDo 
 {
     const KDNode* node;
     float tMin, tMax;
 };
 
-// From https://doi.org/10.1109/RT.2006.280216
+// Values from https://doi.org/10.1109/RT.2006.280216
 constexpr float KDTREE_TRAVERSAL_COST = 1.0f;
 constexpr float KDTREE_INTERSECTION_COST = 1.5f;
 
@@ -72,37 +71,41 @@ public:
     void Intersect(Ray& ray, TraceStats* stats) const override;
     bool IsOccluded(const Ray& ray, TraceStats* stats) const override;
     
+    /** Used only for build statistics */
     uint nodeCount;
     uint leafCount;
     uint maxDepth;
-    
-    uint emptyLeaves;
-    uint triangleRefCount;
 private:
+    /** No nodes will be generated beyond this depth, and the current node at this depth will force all triangles in it together.*/
     uint maxAllowedDepth;
     
+    /** Is recursively called on partitions of the root's AABB to build the tree. */
     void RecBuild(KDNode& node, uint depth = 0);
     
+    /** When this is true, a leaf is generated and no further subdivision is performed. */
     bool Terminate(const KDNode& node, float minSplitCost, uint depth) const;
 
     /** Evaluate SAH for a candidate plane, choosing which side receives planar triangles. */
     static float EvaluateSplitCost(const KDNode& node, uint8_t axis, float position,
         size_t nLeft, size_t nRight, size_t nPlanar, bool& planarLeft);
     
-    // Returns the best plane and writes min_p C_V(p) to minSplitCost.
+    // Finds the best plane in a (axis, height) tuple using a plane sweep algorithm.
     std::pair<uint8_t, float> FindPlane(const KDNode& node, float& minSplitCost,
-        bool& planarLeft, vector<IndexedClippedTriangle>& clippedTriangles) const;
+        bool& planarLeft, vector<pair<uint, ClippedPolygon>>& clippedTriangles) const;
     
     /** Clip a triangle such that it does not leave the aabb of box */
-    static void ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon& output);
+    static void ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon& outPolygon);
     
     /** Clip a polygon (originally triangle), such that it does not cross the plane. */
-    static void ClipPolygonToPlane(const ClippedPolygon& input, ClippedPolygon& output,
-        int planeAxis, float planeHeight, bool keepGreater);
+    static void ClipPolygonToPlane(const ClippedPolygon& input, ClippedPolygon& output, int planeAxis, float planeHeight, bool keepGreater);
     
-    void UpdateNodeBoundsOfRoot(KDNode& node) const;
+    /** Initialize the AABB on the root of the tree, such that it encloses all triangles */
+    void InitializeAABB(KDNode& node) const;
+    
+    /** Clip an AABB by the partition plane */
     void UpdateNodeBounds(KDNode& node, const KDNode& parent, std::pair<uint8_t, float> plane, bool bIsLeftOfPlane) const;
 
+    /** Calculate the partitioning plane for a node, as we do not store it. */
     static bool GetSplit(const KDNode& node, int& axis, float& position);
     
     unique_ptr<KDNode> root;
