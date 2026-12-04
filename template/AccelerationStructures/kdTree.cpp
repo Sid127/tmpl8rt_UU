@@ -24,92 +24,59 @@ void KdTree::Build()
     RecBuild(*root);
 }
 
-// Largely based on https://www.pbr-book.org/3ed-2018/Primitives_and_Intersection_Acceleration/Kd-Tree_Accelerator
 void KdTree::Intersect(Ray& ray, TraceStats* stats) const
 {
     float tMin, tMax;
-    
-    // No intersection
     if (IntersectAABB(ray, root->aabbMin, root->aabbMax, tMin, tMax) >= 1e30f)
         return;
     
-    constexpr int maxTodo = 64;
-    KdToDo todo[maxTodo];
-    int todoPos = 0;
-    
-    const KDNode* node = root.get();
-    while (node != nullptr)
+    RecIntersect(ray, root, tMin, tMax, stats);
+}
+
+void KdTree::RecIntersect(Ray& ray, const unique_ptr<KDNode>& node, float tMin, float tMax, TraceStats* stats) const
+{
+    if (stats)
+        stats->traversalSteps++;
+
+    if (node->IsLeaf())
     {
-        if (stats)
-            stats->traversalSteps++;
-        
-        // We hit something in front of the aabb
-        if (ray.t < tMin)
-            break;
-        
-        if (!node->IsLeaf())
+        for (uint id : node->trisIdx)
         {
-            int axis;
-            float height;
-            GetSplit(*node, axis, height);
+            if (stats)
+                stats->intersectionTests++;
             
-            float tPlane = (height - ray.O.cell[axis]) * ray.rD.cell[axis];
-            
-            const KDNode *frontChild, *backChild;
-            
-            bool belowFirst = (ray.O.cell[axis] < height) ||
-                (ray.O.cell[axis] == height && ray.D.cell[axis] <= 0);
-            
-            if (belowFirst)
-            {
-                frontChild = node->left.get();
-                backChild = node->right.get();
-            }
-            else
-            {
-                frontChild = node->right.get();
-                backChild = node->left.get();
-            }
-            
-            if (tPlane > tMax || tPlane <= 0)
-                node = frontChild;
-            else if (tPlane < tMin)
-                node = backChild;
-            else
-            {
-                todo[todoPos].node = backChild;
-                todo[todoPos].tMin = tPlane;
-                todo[todoPos].tMax = tMax;
-                ++todoPos;
-                
-                node = frontChild;
-                tMax = tPlane;
-            }
+            IntersectTri(ray, tris[id], id);
         }
-        else
-        {
-            for (size_t i = 0; i < node->trisIdx.size(); i++)
-            {
-                if (stats)
-                    stats->intersectionTests++;
-                
-                const uint triIdx = node->trisIdx[i];
-                
-                IntersectTri(ray, tris[triIdx], triIdx);
-            }
-            
-            if (todoPos > 0)
-            {
-                --todoPos;
-                node = todo[todoPos].node;
-                tMin = todo[todoPos].tMin;
-                tMax = todo[todoPos].tMax;
-            }
-            else
-                break;
-        }
-     }
- }
+        
+        return;
+    }
+    
+    // Similar to how tMax and tMin is calculated - how far along the ray it hits the split plane.
+    float tToSplit = (node->height - ray.O.cell[node->axis]) * ray.rD.cell[node->axis];
+    
+    // The ray started in front of the split plane, or starts on split plane and goes 'left'
+    bool leftIsNear = ray.O.cell[node->axis] < node->height || (ray.O.cell[node->axis] == node->height && ray.D.cell[node->axis] <= 0);
+    
+    const unique_ptr<KDNode>& nearNode = leftIsNear ? node->left : node->right;
+    const unique_ptr<KDNode>& farNode = leftIsNear ? node->right : node->left;
+    
+    // The ray has already exited the aabb before it hits the far node, 
+    // or it started in the close node and travels away from the split plane
+    if (tToSplit > tMax || tToSplit <= 0)
+    {
+        RecIntersect(ray, nearNode, tMin, tMax, stats);
+    }
+    else if (tToSplit < tMin) // The ray only intersects the right part
+    {
+        RecIntersect(ray, farNode, tMin, tMax, stats);
+    }
+    else
+    {
+        RecIntersect(ray, nearNode, tMin, tToSplit, stats);
+        if (tToSplit < ray.t) // If something was hit, do not search in the far tree
+            RecIntersect(ray, farNode, tToSplit, tMax, stats);
+    }
+}
 
 bool KdTree::IsOccluded(const Ray& ray, TraceStats* stats) const
 {
@@ -135,6 +102,9 @@ void KdTree::RecBuild(KDNode& node, uint depth)
 
         return;
     }
+    
+    node.height = splitPos;
+    node.axis = axis;
     
     node.left = make_unique<KDNode>();
     node.right = make_unique<KDNode>();
@@ -421,8 +391,8 @@ void KdTree::ClipPolygonToPlane(const ClippedPolygon& input, ClippedPolygon& out
 
 void KdTree::InitializeAABB(KDNode& node) const
 {
-    node.aabbMin = float3( 1e30f );
-    node.aabbMax = float3( -1e30f );
+    node.aabbMin = float3( FLT_MAX );
+    node.aabbMax = float3( -FLT_MAX );
     
     for (uint i : node.trisIdx)
     {
@@ -449,8 +419,7 @@ void KdTree::UpdateNodeBounds(KDNode& node, const KDNode& parent,
     std::pair<uint8_t, float> plane, bool bIsLeftOfPlane) const
 {
     const auto [axis, splitPos] = plane;
-
-    // A child's voxel bounds start as a copy of the parent's bounds.
+    
     node.aabbMin = parent.aabbMin;
     node.aabbMax = parent.aabbMax;
 
@@ -472,27 +441,4 @@ void KdTree::UpdateNodeBounds(KDNode& node, const KDNode& parent,
     default:
         break;
     }
-}
-
-bool KdTree::GetSplit(const KDNode& node, int& axis, float& position)
-{
-    if (!node.left || !node.right)
-        return false;
-
-    for (int i = 0; i < 3; ++i)
-    {
-        const float leftMax = node.left->aabbMax.cell[i];
-        const float rightMin = node.right->aabbMin.cell[i];
-
-        if (leftMax == rightMin &&
-            (node.left->aabbMax.cell[i] != node.right->aabbMax.cell[i] ||
-             node.left->aabbMin.cell[i] != node.right->aabbMin.cell[i]))
-        {
-            axis = i;
-            position = leftMax;
-            return true;
-        }
-    }
-
-    return false;
 }

@@ -13,6 +13,10 @@ struct KDNode
     unique_ptr<KDNode> left;
     unique_ptr<KDNode> right;
     
+    // Save the split plane here. This is cheaper than calculating it at runtime.
+    uint8_t axis;
+    float height;
+    
     // Contains nothing if KDNode is an inner node
     vector<uint> trisIdx;
     
@@ -49,14 +53,6 @@ struct ClippedPolygon
     uint count = 0;
 };
 
-// A queue element for traversing the KDTree to find intersections.
-// It contains its respective node, and the min and max values along the plane's axis that intersected the ray.
-struct KdToDo 
-{
-    const KDNode* node;
-    float tMin, tMax;
-};
-
 // Values from https://doi.org/10.1109/RT.2006.280216
 constexpr float KDTREE_TRAVERSAL_COST = 1.0f;
 constexpr float KDTREE_INTERSECTION_COST = 1.5f;
@@ -68,6 +64,10 @@ class KdTree : public AccelerationStructure
 {
 public:
     void Build() override;
+    
+    /** Based on the slides and https://www.pbr-book.org/3ed-2018/Primitives_and_Intersection_Acceleration/Kd-Tree_Accelerator
+     *  We adapted the algorithm description and formulas to our own implementation.
+     */
     void Intersect(Ray& ray, TraceStats* stats) const override;
     bool IsOccluded(const Ray& ray, TraceStats* stats) const override;
     
@@ -78,6 +78,9 @@ public:
 private:
     /** No nodes will be generated beyond this depth, and the current node at this depth will force all triangles in it together.*/
     uint maxAllowedDepth;
+    
+    /** */
+    void RecIntersect(Ray& ray, const unique_ptr<KDNode>& node, float tMin, float tMax, TraceStats* stats) const;
     
     /** Is recursively called on partitions of the root's AABB to build the tree. */
     void RecBuild(KDNode& node, uint depth = 0);
@@ -104,9 +107,6 @@ private:
     
     /** Clip an AABB by the partition plane */
     void UpdateNodeBounds(KDNode& node, const KDNode& parent, std::pair<uint8_t, float> plane, bool bIsLeftOfPlane) const;
-
-    /** Calculate the partitioning plane for a node, as we do not store it. */
-    static bool GetSplit(const KDNode& node, int& axis, float& position);
     
     unique_ptr<KDNode> root;
 };
