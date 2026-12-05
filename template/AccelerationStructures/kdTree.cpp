@@ -1,6 +1,8 @@
 #include "precomp.h"
 #include "kdTree.h"
 
+#include <unordered_map>
+
 void KdTree::Build()
 {
     // Reset statistics
@@ -21,7 +23,16 @@ void KdTree::Build()
     
     InitializeAABB(*root);
     
-    RecBuild(*root);
+    vector<ClippedTriangle> clippedTriangles;
+    vector<PlaneSweepEvent> events;
+    events.reserve(root->trisIdx.size() * 2);
+    FindEvents(*root, root->trisIdx, clippedTriangles, events);
+    
+    SortEvents(events);
+    
+    vector<EventSide> eventSide(tris.size(), Both);
+    
+    RecBuild(*root, clippedTriangles, events, eventSide);
 }
 
 void KdTree::Intersect(Ray& ray, TraceStats* stats) const
@@ -84,7 +95,8 @@ bool KdTree::IsOccluded(const Ray& ray, TraceStats* stats) const
     return false;
 }
 
-void KdTree::RecBuild(KDNode& node, uint depth)
+void KdTree::RecBuild(KDNode& node, const vector<ClippedTriangle>& clippedTriangles,
+                      const vector<PlaneSweepEvent>& events, vector<EventSide>& eventSide, uint depth)
 {
     nodeCount++;
     maxDepth = max(maxDepth, depth);
@@ -93,8 +105,7 @@ void KdTree::RecBuild(KDNode& node, uint depth)
     bool planarLeft;
     
     // We store the clipped triangles here such that we can reuse them to determine which triangles belong to which side later.
-    vector<pair<uint, ClippedPolygon>> clippedTriangles;
-    const auto [axis, splitPos] = FindPlane(node, splitCost, planarLeft, clippedTriangles);
+    const auto [axis, splitPos] = FindPlane(node, clippedTriangles, events, splitCost, planarLeft);
     
     if (Terminate(node, splitCost, depth))
     {
@@ -111,41 +122,89 @@ void KdTree::RecBuild(KDNode& node, uint depth)
 
     UpdateNodeBounds(*node.left, node, { axis, splitPos }, true);
     UpdateNodeBounds(*node.right, node, { axis, splitPos }, false);
-
-    // Reuse the polygons already clipped to this node to classify the children.
-    for (const pair<uint, ClippedPolygon>& clipped : clippedTriangles)
+    
+    vector<PlaneSweepEvent> leftEvents;
+    vector<PlaneSweepEvent> rightEvents;
+    
+    for (uint triIdx : node.trisIdx)
+        eventSide[triIdx] = Both;
+    
+    // All events that do not meet these conditions are discarded
+    for (const PlaneSweepEvent& e : events)
     {
-        float clippedMin = FLT_MAX;
-        float clippedMax = -FLT_MAX;
-        for (size_t i = 0; i < clipped.second.count; ++i)
+        if (e.type == End && e.axis == axis && e.height <= splitPos)
         {
-            const float coordinate = clipped.second.vertices[i].cell[axis];
-            clippedMin = fminf(clippedMin, coordinate);
-            clippedMax = fmaxf(clippedMax, coordinate);
+            eventSide[e.triIdx] = Left;
         }
-
-        const bool planarOnAxis = clippedMax - clippedMin <= 1e-6f;
-        if (planarOnAxis && clippedMin == splitPos)
+        else if (e.type == Start && e.axis == axis && e.height >= splitPos)
         {
-            if (planarLeft) node.left->trisIdx.push_back(clipped.first);
-            else node.right->trisIdx.push_back(clipped.first);
+            eventSide[e.triIdx] = Right;
         }
-        else
+        else if (e.type == Planar && e.axis == axis)
         {
-            // A planar triangle at another coordinate belongs to that side;
-            // only triangles planar exactly at this split use planarLeft.
-            if (clippedMin < splitPos) node.left->trisIdx.push_back(clipped.first);
-            if (clippedMax > splitPos) node.right->trisIdx.push_back(clipped.first);
+            if (e.height < splitPos || (e.height == splitPos && planarLeft))
+            {
+                eventSide[e.triIdx] = Left;
+            }
+            if (e.height > splitPos || (e.height == splitPos && !planarLeft))
+            {
+                eventSide[e.triIdx] = Right;
+            }
         }
     }
+
+    for (const PlaneSweepEvent& e : events)
+    {
+        if (eventSide[e.triIdx] == Left)
+            leftEvents.push_back(e);
+        else if (eventSide[e.triIdx] == Right)
+            rightEvents.push_back(e);
+    }
+    
+    vector<uint> triIdxBothSides;
+    
+    for (uint triIdx : node.trisIdx)
+    {
+        if (eventSide[triIdx] == Left || eventSide[triIdx] == Both)
+            node.left->trisIdx.push_back(triIdx);
+        
+        if (eventSide[triIdx] == Right || eventSide[triIdx] == Both)
+            node.right->trisIdx.push_back(triIdx);
+        
+        if (eventSide[triIdx] == Both)
+            triIdxBothSides.push_back(triIdx);
+    }
+    
+    vector<ClippedTriangle> leftClippedTriangles;
+    vector<ClippedTriangle> rightClippedTriangles;
+    
+    vector<PlaneSweepEvent> newLeftEvents;
+    vector<PlaneSweepEvent> newRightEvents;
+    
+    newLeftEvents.reserve(triIdxBothSides.size() * 2);
+    newRightEvents.reserve(triIdxBothSides.size() * 2);
+    
+    FindEvents(*node.left, triIdxBothSides, leftClippedTriangles, newLeftEvents);
+    FindEvents(*node.right, triIdxBothSides, rightClippedTriangles, newRightEvents);
+    
+    SortEvents(newLeftEvents);
+    SortEvents(newRightEvents);
+    
+    vector<PlaneSweepEvent> mergedLeftEvents;
+    vector<PlaneSweepEvent> mergedRightEvents;
+    
+    mergedLeftEvents.reserve(node.left->trisIdx.size() * 2);
+    mergedRightEvents.reserve(node.right->trisIdx.size() * 2);
+    
+    MergeEvents(leftEvents, newLeftEvents, mergedLeftEvents);
+    MergeEvents(rightEvents, newRightEvents, mergedRightEvents);
     
     // Clear the indices from memory, as we do not want to store all indices for every inner node.
     vector<uint>().swap(node.trisIdx);
     
-    RecBuild(*node.left, depth + 1);
-    RecBuild(*node.right, depth + 1);
+    RecBuild(*node.left, leftClippedTriangles, mergedLeftEvents, eventSide, depth + 1);
+    RecBuild(*node.right, rightClippedTriangles, mergedRightEvents, eventSide, depth + 1);
 }
-
 
 bool KdTree::Terminate(const KDNode& node, float minSplitCost, uint depth) const
 {
@@ -154,7 +213,7 @@ bool KdTree::Terminate(const KDNode& node, float minSplitCost, uint depth) const
     return minSplitCost > leafCost || depth >= maxAllowedDepth;
 }
 
-float KdTree::EvaluateSplitCost(const KDNode& node, uint8_t axis, float position,
+float KdTree::SAHCost(const KDNode& node, uint8_t axis, float position,
     size_t nLeft, size_t nRight, size_t nPlanar, bool& planarLeft)
 {
     const float parentArea = Area(node.aabbMax, node.aabbMin);
@@ -179,137 +238,82 @@ float KdTree::EvaluateSplitCost(const KDNode& node, uint8_t axis, float position
     return fminf(costPlanarLeft, costPlanarRight);
 }
 
-std::pair<uint8_t, float> KdTree::FindPlane(const KDNode& node, float& minSplitCost,
-    bool& planarLeft, vector<pair<uint, ClippedPolygon>>& clippedTriangles) const
+std::pair<uint8_t, float> KdTree::FindPlane(const KDNode& node, const vector<ClippedTriangle>& clippedTriangles,
+    const vector<PlaneSweepEvent>& events, float& minSplitCost,bool& planarLeft) const
 {
-    float bestCost = FLT_MAX;
-    
     // The best plane found till now.
     uint8_t bestAxis = 0;
     float bestPosition = 0.0f;
-    
     planarLeft = true;
-    clippedTriangles.clear();
+    float bestCost = FLT_MAX;
     
-    clippedTriangles.reserve(node.trisIdx.size());
-    for (const uint idx : node.trisIdx)
+    // The amount of triangles in each category per axis:
+    // n_l left of plane, n_p = planar at the plane, n_r = right of plane.
+    size_t N_l[3];
+    size_t N_p[3];
+    size_t N_r[3];
+    
+    for (int8_t d = 0; d < 3; d++)
     {
-        pair<uint, ClippedPolygon> clipped;
-        clipped.first = idx;
-        
-        ClipTriangleToBox(tris[idx], node, clipped.second);
-        
-        if (clipped.second.count > 0)
-            clippedTriangles.push_back(clipped);
+        N_l[d] = 0;
+        N_p[d] = 0;
+        N_r[d] = node.trisIdx.size();
     }
-
-    vector<PlaneSweepEvent> events;
-    events.reserve(2 * clippedTriangles.size());
     
-    // x = 0, y = 1, z = 2.
-    for (int d = 0; d < 3; d++)
+    // perform the sweep
+    for (size_t i = 0; i < events.size();)
     {
-        events.clear();
+        const uint8_t planeAxis = events[i].axis;
+        const float planeHeight = events[i].height;
         
-        // Populate and sort the event queue from the cached clipped polygons.
-        for (const pair<uint, ClippedPolygon>& clipped : clippedTriangles)
+        size_t p_start = 0, p_end = 0, p_planar = 0;
+        while (i < events.size() && events[i].axis == planeAxis &&
+            events[i].height == planeHeight && events[i].type == End)
         {
-            float max = -FLT_MAX;
-            float min = FLT_MAX;
-            
-            for (size_t i = 0; i < clipped.second.count; ++i)
-            {
-                const float3& v = clipped.second.vertices[i];
-                max = fmaxf(v.cell[d], max);
-                min = fminf(v.cell[d], min);
-            }
-            
-            // Planar event
-            if (max - min <= 1e-6f)
-            {
-                events.push_back({ clipped.first, min, Planar });
-            }
-            else
-            {
-                events.push_back({ clipped.first, min, Start });
-                events.push_back({ clipped.first, max, End });
-            }
+            p_end++;
+            i++;
         }
         
-        sort(events.begin(), events.end(),
-            [](const PlaneSweepEvent& a, const PlaneSweepEvent& b)
+        while (i < events.size() && events[i].axis == planeAxis &&
+            events[i].height == planeHeight && events[i].type == Planar)
         {
-            if (a.height != b.height)
-                return a.height < b.height;
-                
-            // Event priority is based on type if two events have the same height
-            return a.type < b.type;
-        });
-        
-        // perform the sweep
-        
-        // The amount of triangles in each category:
-        // n_l left of plane, n_p = planar at the plane, n_r = right of plane.
-        size_t n_l = 0, n_p = 0;
-        
-        // The event list only contains triangles whose clipped polygon is
-        // nonempty, so initialize the sweep from that same set.
-        size_t n_r = clippedTriangles.size();
-
-        for (size_t i = 0; i < events.size(); )
-        {
-            // Count all events at this exact candidate position as one group.
-            const float planeHeight = events[i].height;
-            size_t p_s = 0, p_e = 0, p_planar = 0;
-            while (i < events.size() && events[i].height == planeHeight)
-            {
-                switch (events[i].type)
-                {
-                case Start:  
-                    ++p_s;
-                    break;
-                case End:
-                    ++p_e;
-                    break;
-                case Planar:
-                    ++p_planar;
-                    break;
-                }
-                ++i;
-            }
-
-            // End and planar events leave the right side at this plane.
-            n_p = p_planar;
-            n_r -= p_planar + p_e;
-
-            // Ignore planes on the voxel boundary; they cannot split its volume.
-            if (planeHeight > node.aabbMin.cell[d] &&
-                planeHeight < node.aabbMax.cell[d])
-            {
-                bool candidatePlanarLeft;
-                const float candidateCost = EvaluateSplitCost(node,
-                    static_cast<uint8_t>(d), planeHeight, n_l, n_r, n_p,
-                    candidatePlanarLeft);
-
-                if (candidateCost < bestCost)
-                {
-                    bestCost = candidateCost;
-                    bestAxis = static_cast<uint8_t>(d);
-                    bestPosition = planeHeight;
-                    planarLeft = candidatePlanarLeft;
-                }
-            }
-
-            // Move the sweep past this plane for the next candidate.
-            n_l += p_s + p_planar;
+            p_planar++;
+            i++;
         }
+
+        
+        while (i < events.size() && events[i].axis == planeAxis &&
+            events[i].height == planeHeight && events[i].type == Start)
+        {
+            p_start++;
+            i++;
+        }
+        
+        // End and planar events leave the right side at this plane.
+        N_p[planeAxis] = p_planar;
+        N_r[planeAxis] -= p_planar + p_end;
+        
+        bool candidatePlanarLeft;
+        const float candidateCost = SAHCost(node, planeAxis, planeHeight, N_l[planeAxis],
+            N_r[planeAxis], N_p[planeAxis], candidatePlanarLeft);
+
+        if (candidateCost < bestCost)
+        {
+            bestCost = candidateCost;
+            bestAxis = planeAxis;
+            bestPosition = planeHeight;
+            planarLeft = candidatePlanarLeft;
+        }
+
+        // Move the sweep past this plane for the next candidate.
+        N_l[planeAxis] += p_start + p_planar;
     }
 
     minSplitCost = bestCost;
     return { bestAxis, bestPosition };
 }
 
-void KdTree::ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon& outPolygon)
+void KdTree::ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedTriangle& outPolygon)
 {
     outPolygon.vertices[0] = tri.v0;
     outPolygon.vertices[1] = tri.v1;
@@ -317,9 +321,9 @@ void KdTree::ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon
     outPolygon.count = 3;
     
     // We swap buffers around such that we do not have to allocate on the heap, which tanks performance.
-    ClippedPolygon scratch;
-    ClippedPolygon* current = &outPolygon;
-    ClippedPolygon* next = &scratch;
+    ClippedTriangle scratch;
+    ClippedTriangle* current = &outPolygon;
+    ClippedTriangle* next = &scratch;
     
     // Alternate buffers to avoid copying the fixed-size polygon after each plane.
     for (int axis = 0; axis < 3; ++axis)
@@ -344,7 +348,7 @@ void KdTree::ClipTriangleToBox(const Tri& tri, const KDNode& box, ClippedPolygon
     }
 }
 
-void KdTree::ClipPolygonToPlane(const ClippedPolygon& input, ClippedPolygon& output,
+void KdTree::ClipPolygonToPlane(const ClippedTriangle& input, ClippedTriangle& output,
     int planeAxis, float planeHeight, bool keepGreater)
 {
     output.count = 0;
@@ -387,6 +391,85 @@ void KdTree::ClipPolygonToPlane(const ClippedPolygon& input, ClippedPolygon& out
         prevVertex = nextVertex;
         prevVertexInside = nextVertexInside;
     }
+}
+
+void KdTree::FindEvents(const KDNode& node, const vector<uint>& trisIdx, vector<ClippedTriangle>& clippedTriangles, vector<PlaneSweepEvent>& events) const
+{
+    // This vector has the same indices as tris
+    clippedTriangles.reserve(trisIdx.size());
+    
+    for (uint idx : trisIdx)
+    {
+        ClippedTriangle clipped;
+        
+        ClipTriangleToBox(tris[idx], node, clipped);
+        
+        clippedTriangles.push_back(clipped);
+        
+        // x = 0, y = 1, z = 2.
+        for (uint8_t d = 0; d < 3; d++)
+        {
+            float max = -FLT_MAX;
+            float min = FLT_MAX;
+        
+            // Determine if the polygon is planar to axis d
+            for (size_t i = 0; i < clipped.count; ++i)
+            {
+                max = fmaxf(clipped.vertices[i].cell[d], max);
+                min = fminf(clipped.vertices[i].cell[d], min);
+            }
+            
+            if (clipped.count == 0)
+                continue;
+        
+            // Planar event
+            if (max - min <= 1e-6f)
+            {
+                events.push_back({ idx, min, Planar, d});
+            }
+            else
+            {
+                events.push_back({ idx, min, Start, d});
+                events.push_back({ idx, max, End, d});
+            }
+        }
+    }
+}
+
+void KdTree::SortEvents(vector<PlaneSweepEvent>& events)
+{
+    // Event priority is based on type if two events have the same height
+    // If same height, by dimension
+    // If same dimension, by type (defined per enum ordering)
+    sort(events.begin(), events.end(),
+         [](const PlaneSweepEvent& a, const PlaneSweepEvent& b)
+         {
+             if (a.height != b.height)
+                 return a.height < b.height;
+
+             if (a.axis != b.axis)
+                 return a.axis < b.axis;
+        
+             return a.type < b.type;
+         });
+}
+
+void KdTree::MergeEvents(const vector<PlaneSweepEvent>& eventsA, const vector<PlaneSweepEvent>& eventsB, vector<PlaneSweepEvent>& eventsMerged)
+{
+    merge(eventsA.begin(), eventsA.end(),
+          eventsB.begin(), eventsB.end(),
+          back_inserter(eventsMerged),
+          [](const PlaneSweepEvent& a, const PlaneSweepEvent& b)
+          {
+              if (a.height != b.height)
+                  return a.height < b.height;
+                
+
+              if (a.axis != b.axis)
+                  return a.axis < b.axis;
+        
+              return a.type < b.type;
+          });
 }
 
 void KdTree::InitializeAABB(KDNode& node) const
