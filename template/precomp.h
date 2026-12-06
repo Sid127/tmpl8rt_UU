@@ -114,7 +114,7 @@ using namespace Tmpl8;
 
 // OpenCL headers
 #define CL_USE_DEPRECATED_OPENCL_2_0_APIS // safe; see https://stackoverflow.com/a/28500846
-#include "cl/cl.h"
+#include "CL/cl.h"
 #include <cl/cl_gl_ext.h>
 
 // GLFW
