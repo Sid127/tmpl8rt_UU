@@ -778,6 +778,7 @@ public:
 		quad.Intersect( ray );
 	#endif
 	#ifdef SPEEDTRIX // hardcoded spheres, a bit faster this way but very ugly
+		/*
 		{
 			// SIMD sphere intersection code by Jesse Vrooman
 			const __m128 oc = _mm_sub_ps( ray.O4(), sphere.pos4 );
@@ -802,13 +803,13 @@ public:
 				const bool hit = t < ray.t && t > 0;
 				if (hit) { ray.t = t, ray.objIdx = 2; }
 			};
-		}
+		}*/
 	#else
 		sphere.Intersect( ray );
 		sphere2.Intersect( ray );
 	#endif
-		cube.Intersect( ray );
-		torus.Intersect( ray );
+		//cube.Intersect( ray );
+		//torus.Intersect( ray );
 		accelerationStructure->Intersect( ray, stats ); // triangle mesh
 		}
 	bool IsOccluded( const Ray& ray ) const
