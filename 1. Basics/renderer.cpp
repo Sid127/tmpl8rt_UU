@@ -4,6 +4,7 @@
 
 #include "AccelerationStructures/bvh.h"
 #include "AccelerationStructures/kdTree.h"
+#include "AccelerationStructures/uniformGrid.h"
 #include "AccelerationStructures/noStructure.h"
 
 // -----------------------------------------------------------
@@ -49,6 +50,13 @@ void Renderer::InitializeAccelerationStructure()
 		KdTree* kdTree = new ::KdTree();
 		kdTree->tris = std::move(tris);
 		scene.accelerationStructure = kdTree;
+	}
+	else if (accelerationStructureType == UniformGrid)
+	{
+		::UniformGrid* grid = new ::UniformGrid();
+		grid->tris = std::move(tris);
+		grid->resolution = gridResolution;
+		scene.accelerationStructure = grid;
 	}
 	else // No acceleration structure
 	{
@@ -178,7 +186,7 @@ void Renderer::AccelerationStructureUI()
 	if (ImGui::CollapsingHeader("Acceleration Structures", ImGuiTreeNodeFlags_DefaultOpen))
 	{
 		int accelerationStructureIndex = accelerationStructureType;
-		if (ImGui::Combo("Acceleration Structure", &accelerationStructureIndex, "BVH\0KD-Tree\0None\0"))
+		if (ImGui::Combo("Acceleration Structure", &accelerationStructureIndex, "BVH\0KD-Tree\0Uniform Grid\0None\0"))
 		{
 			accelerationStructureType = static_cast<AccelerationStructureType>(accelerationStructureIndex);
 		
@@ -205,6 +213,21 @@ void Renderer::AccelerationStructureUI()
 			if (KdTree* kdTree = dynamic_cast<KdTree*>(scene.accelerationStructure))
 			{
 				ImGui::Text( "KD-Tree: %u nodes, %u leaves, depth %u", kdTree->nodeCount, kdTree->leafCount, kdTree->maxDepth );
+				ImGui::Text( "build: %.1f ms", buildTimeMs );
+			}
+		}
+		else if (accelerationStructureType == UniformGrid)
+		{
+			if (::UniformGrid* grid = dynamic_cast<::UniformGrid*>(scene.accelerationStructure))
+			{
+				if (ImGui::SliderInt( "Grid resolution", &gridResolution, 4, 128 ))
+				{
+					grid->resolution = gridResolution;
+					BuildAccelerationStructure();
+				}
+			
+				ImGui::Text( "Uniform grid: %u x %u x %u cells (%u)", grid->res.x, grid->res.y, grid->res.z, grid->CellCount() );
+				ImGui::Text( "cell size: %.3f, max occupancy: %u, stored: %u", grid->cellSize(), grid->maxOccupancy, grid->TotalStored() );
 				ImGui::Text( "build: %.1f ms", buildTimeMs );
 			}
 		}

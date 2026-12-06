@@ -6,6 +6,7 @@ namespace Tmpl8
     {
         Bvh,
         KDTree,
+        UniformGrid,
         NoAccelerationStructure,
     };
 }

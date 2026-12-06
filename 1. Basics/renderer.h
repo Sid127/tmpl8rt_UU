@@ -63,6 +63,9 @@ public:
 	/** BVH Settings */
 	int splitMode = 1;			// 0: midpoint split, 1: binned SAH
 	
+	/** Uniform Grid Settings */
+	int gridResolution = 32;	// cells along the grid's largest axis
+	
 	/** Render Statistics */
 	float heatMax = 64;			// heatmap scale: value that maps to full red
 	float buildTimeMs = 0;		// last BVH build time
