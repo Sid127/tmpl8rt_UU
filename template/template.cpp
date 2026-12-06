@@ -1,7 +1,7 @@
 // Template, IGAD version 3
 // IGAD/NHTV/UU - Jacco Bikker - 2006-2022
 
-#ifdef _DEBUG
+#if defined( _MSC_VER ) && defined( _DEBUG )
 #define _CRTDBG_MAP_ALLOC
 #include <crtdbg.h>
 #endif
@@ -85,10 +85,14 @@ void ErrorCallback( int, const char* description )
 }
 
 // Application entry point
+#ifdef _MSC_VER
 void main()
+#else
+int main()
+#endif
 {
 	// Check for memory leaks in debug mode
-#ifdef _DEBUG
+#if defined( _MSC_VER ) && defined( _DEBUG )
 	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
 #endif
 	
@@ -131,8 +135,8 @@ void main()
 	char* renderer = (char*)glGetString( GL_RENDERER );
 	if (strstr( vendor, "Intel" )) IGP_detected = true;
 	if (strstr( renderer, "Arc" )) IGP_detected = false;
-	// we want a console window for text output
-#ifndef FULLSCREEN
+	// we want a console window for text output (Windows only)
+#if !defined( FULLSCREEN ) && defined( _WIN32 )
 	CONSOLE_SCREEN_BUFFER_INFO coninfo;
 	AllocConsole();
 	GetConsoleScreenBufferInfo( GetStdHandle( STD_OUTPUT_HANDLE ), &coninfo );
@@ -372,9 +376,13 @@ void main()
 	ImGui::DestroyContext();
 	glfwDestroyWindow( window );
 	glfwTerminate();
+#ifndef _MSC_VER
+	return 0; // int main() on non-MSVC compilers
+#endif
 }
 
 // Jobmanager implementation
+#ifdef _WIN32
 DWORD JobThreadProc( LPVOID lpParameter )
 {
 	JobThread* JobThreadInstance = (JobThread*)lpParameter;
@@ -388,11 +396,36 @@ void JobThread::CreateAndStartThread( unsigned int threadId )
 	m_ThreadHandle = CreateThread( 0, 0, (LPTHREAD_START_ROUTINE)&JobThreadProc, (LPVOID)this, 0, 0 );
 	m_ThreadID = threadId;
 }
+#else
+static void* JobThreadProc( void* lpParameter )
+{
+	JobThread* JobThreadInstance = (JobThread*)lpParameter;
+	JobThreadInstance->BackgroundTask();
+	return 0;
+}
+
+void JobThread::CreateAndStartThread( unsigned int threadId )
+{
+	pthread_mutex_init( &m_GoMutex, 0 );
+	pthread_cond_init( &m_GoSignal, 0 );
+	m_Go = false;
+	m_ThreadID = threadId;
+	pthread_create( &m_ThreadHandle, 0, JobThreadProc, this );
+}
+#endif
 void JobThread::BackgroundTask()
 {
 	while (1)
 	{
+#ifdef _WIN32
 		WaitForSingleObject( m_GoSignal, INFINITE );
+#else
+		// wait until RunJobs() sets the go-signal
+		pthread_mutex_lock( &m_GoMutex );
+		while ( !m_Go ) pthread_cond_wait( &m_GoSignal, &m_GoMutex );
+		m_Go = false;
+		pthread_mutex_unlock( &m_GoMutex );
+#endif
 		while (1)
 		{
 			Job* job = JobManager::GetJobManager()->GetNextJob();
@@ -408,7 +441,14 @@ void JobThread::BackgroundTask()
 
 void JobThread::Go()
 {
+#ifdef _WIN32
 	SetEvent( m_GoSignal );
+#else
+	pthread_mutex_lock( &m_GoMutex );
+	m_Go = true;
+	pthread_cond_broadcast( &m_GoSignal );
+	pthread_mutex_unlock( &m_GoMutex );
+#endif
 }
 
 void Job::RunCodeWrapper()
@@ -420,12 +460,21 @@ JobManager* JobManager::m_JobManager = 0;
 
 JobManager::JobManager( unsigned int threads ) : m_NumThreads( threads )
 {
+#ifdef _WIN32
 	InitializeCriticalSection( &m_CS );
+#else
+	pthread_mutex_init( &m_CS, 0 );
+	pthread_mutex_init( &m_DoneMutex, 0 );
+	pthread_cond_init( &m_DoneSignal, 0 );
+	m_DoneCount = 0;
+#endif
 }
 
 JobManager::~JobManager()
 {
+#ifdef _WIN32
 	DeleteCriticalSection( &m_CS );
+#endif
 }
 
 void JobManager::CreateJobManager( unsigned int numThreads )
@@ -435,7 +484,9 @@ void JobManager::CreateJobManager( unsigned int numThreads )
 	for (unsigned int i = 0; i < numThreads; i++)
 	{
 		m_JobManager->m_JobThreadList[i].CreateAndStartThread( i );
+#ifdef _WIN32
 		m_JobManager->m_ThreadDone[i] = CreateEvent( 0, FALSE, FALSE, 0 );
+#endif
 	}
 	m_JobManager->m_JobCount = 0;
 }
@@ -448,9 +499,17 @@ void JobManager::AddJob2( Job* a_Job )
 Job* JobManager::GetNextJob()
 {
 	Job* job = 0;
+#ifdef _WIN32
 	EnterCriticalSection( &m_CS );
+#else
+	pthread_mutex_lock( &m_CS );
+#endif
 	if (m_JobCount > 0) job = m_JobList[--m_JobCount];
+#ifdef _WIN32
 	LeaveCriticalSection( &m_CS );
+#else
+	pthread_mutex_unlock( &m_CS );
+#endif
 	return job;
 }
 
@@ -459,8 +518,20 @@ void JobManager::RunJobs( bool MT )
 	if (m_JobCount == 0) return;
 	if (MT)
 	{
+#ifdef _WIN32
 		for (unsigned int i = 0; i < m_NumThreads; i++) m_JobThreadList[i].Go();
 		WaitForMultipleObjects( m_NumThreads, m_ThreadDone, TRUE, INFINITE );
+#else
+		// wake all worker threads, then wait until every one of them
+		// reports that the job list is exhausted
+		pthread_mutex_lock( &m_DoneMutex );
+		m_DoneCount = 0;
+		pthread_mutex_unlock( &m_DoneMutex );
+		for (unsigned int i = 0; i < m_NumThreads; i++) m_JobThreadList[i].Go();
+		pthread_mutex_lock( &m_DoneMutex );
+		while ( m_DoneCount < m_NumThreads ) pthread_cond_wait( &m_DoneSignal, &m_DoneMutex );
+		pthread_mutex_unlock( &m_DoneMutex );
+#endif
 	}
 	else
 	{
@@ -471,9 +542,18 @@ void JobManager::RunJobs( bool MT )
 
 void JobManager::ThreadDone( unsigned int n )
 {
+#ifdef _WIN32
 	SetEvent( m_ThreadDone[n] );
+#else
+	(void)n;
+	pthread_mutex_lock( &m_DoneMutex );
+	m_DoneCount++;
+	pthread_cond_broadcast( &m_DoneSignal );
+	pthread_mutex_unlock( &m_DoneMutex );
+#endif
 }
 
+#ifdef _WIN32
 DWORD CountSetBits( ULONG_PTR bitMask )
 {
 	DWORD LSHIFT = sizeof( ULONG_PTR ) * 8 - 1, bitSetCount = 0;
@@ -481,9 +561,11 @@ DWORD CountSetBits( ULONG_PTR bitMask )
 	for (DWORD i = 0; i <= LSHIFT; ++i) bitSetCount += ((bitMask & bitTest) ? 1 : 0), bitTest /= 2;
 	return bitSetCount;
 }
+#endif
 
 void JobManager::GetProcessorCount( uint& cores, uint& logical )
 {
+#ifdef _WIN32
 	// https://github.com/GPUOpen-LibrariesAndSDKs/cpu-core-counts
 	cores = logical = 0;
 	char* buffer = NULL;
@@ -512,6 +594,11 @@ void JobManager::GetProcessorCount( uint& cores, uint& logical )
 			free( buffer );
 		}
 	}
+#else
+	// POSIX: we can only count logical processors easily; treat them all as cores
+	const long n = sysconf( _SC_NPROCESSORS_ONLN );
+	logical = cores = (n > 0) ? (uint)n : 1;
+#endif
 }
 
 JobManager* JobManager::GetJobManager()

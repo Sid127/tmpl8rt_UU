@@ -11,12 +11,16 @@
 #include <math.h>
 #include <algorithm>
 #include <assert.h>
+#ifdef _WIN32
 #include <io.h>
+#endif
 
 // header for AVX, and every technology before it.
 // if your CPU does not support this (unlikely), include the appropriate header instead.
 // see: https://stackoverflow.com/a/11228864/2844473
+#if defined( _MSC_VER ) || defined( __i386__ ) || defined( __x86_64__ )
 #include <immintrin.h>
+#endif
 
 // basic types
 typedef unsigned char uchar;
@@ -36,6 +40,7 @@ using namespace std;
 // clang-format off
 
 // windows.h: disable as much as possible to speed up compilation.
+#ifdef _WIN32
 #define NOMINMAX
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -79,6 +84,12 @@ using namespace std;
 #define NOMCX
 #define NOIME
 #include "windows.h"
+#else
+// POSIX equivalents needed by the template on Linux
+#include <pthread.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 // aligned memory allocations
 #ifdef _MSC_VER
@@ -119,8 +130,13 @@ using namespace Tmpl8;
 
 // GLFW
 #define GLFW_USE_CHDIR 0
+#ifdef _WIN32
 #define GLFW_EXPOSE_NATIVE_WIN32
 #define GLFW_EXPOSE_NATIVE_WGL
+#else
+#define GLFW_EXPOSE_NATIVE_X11
+#define GLFW_EXPOSE_NATIVE_GLX
+#endif
 #include <glad.h>
 #include <GLFW/glfw3.h>
 #include <GLFW/glfw3native.h>
@@ -170,7 +186,14 @@ public:
 	void CreateAndStartThread( unsigned int threadId );
 	void Go();
 	void BackgroundTask();
+#ifdef _WIN32
 	HANDLE m_GoSignal, m_ThreadHandle;
+#else
+	pthread_mutex_t m_GoMutex;
+	pthread_cond_t m_GoSignal;
+	bool m_Go;
+	pthread_t m_ThreadHandle;
+#endif
 	int m_ThreadID;
 };
 class JobManager	// singleton class!
@@ -192,8 +215,15 @@ protected:
 	Job* GetNextJob();
 	static JobManager* m_JobManager;
 	Job* m_JobList[4096];
+#ifdef _WIN32
 	CRITICAL_SECTION m_CS;
 	HANDLE m_ThreadDone[64];
+#else
+	pthread_mutex_t m_CS;			// guards m_JobList
+	pthread_mutex_t m_DoneMutex;	// guards m_DoneCount
+	pthread_cond_t m_DoneSignal;	// signalled when all threads are done
+	unsigned int m_DoneCount;
+#endif
 	unsigned int m_NumThreads, m_JobCount;
 	JobThread* m_JobThreadList;
 };
@@ -219,14 +249,16 @@ void TextFileWrite( const string& text, const char* _File );
 #include <iostream>
 #include <bitset>
 #include <array>
+#ifdef _WIN32
 #include <intrin.h>
+#endif
 
 // instruction set detection
 #ifdef _WIN32
 #define cpuid(info, x) __cpuidex(info, x, 0)
 #else
 #include <cpuid.h>
-void cpuid( int info[4], int InfoType ) { __cpuid_count( InfoType, 0, info[0], info[1], info[2], info[3] ); }
+inline void cpuid( int info[4], int InfoType ) { __cpuid_count( InfoType, 0, info[0], info[1], info[2], info[3] ); }
 #endif
 class CPUCaps // from https://github.com/Mysticial/FeatureDetector
 {

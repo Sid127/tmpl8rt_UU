@@ -457,12 +457,22 @@ bool Kernel::InitCL()
 			}
 			if (hasAll)
 			{
+#ifdef _WIN32
 				cl_context_properties props[] =
 				{
 					CL_GL_CONTEXT_KHR, (cl_context_properties)glfwGetWGLContext( window ),
 					CL_WGL_HDC_KHR, (cl_context_properties)wglGetCurrentDC(),
 					CL_CONTEXT_PLATFORM, (cl_context_properties)platform, 0
 				};
+#else
+				// X11/GLX interop on Linux
+				cl_context_properties props[] =
+				{
+					CL_GL_CONTEXT_KHR, (cl_context_properties)glfwGetGLXContext( window ),
+					CL_GLX_DISPLAY_KHR, (cl_context_properties)glfwGetX11Display(),
+					CL_CONTEXT_PLATFORM, (cl_context_properties)platform, 0
+				};
+#endif
 				// attempt to create a context with the requested features
 				context = clCreateContext( props, 1, &devices[i], NULL, NULL, &error );
 				if (error == CL_SUCCESS)
