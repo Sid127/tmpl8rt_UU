@@ -1,5 +1,18 @@
 #pragma once
 
+// SSE lane-access compatibility.
+// MSVC exposes __m128/__m128i lanes as named members (m128_f32 / m128i_i32);
+// GCC/Clang do not. These macros give uniform access on both compilers.
+// Note: the index must be a literal (the GCC integer path uses an immediate).
+#if defined( _MSC_VER )
+#define M128F( v, i ) ( (v).m128_f32[i] )
+#define M128I( v, i ) ( (v).m128i_i32[i] )
+#else
+// read-only access by lane; i must be a literal (it becomes a shuffle immediate)
+#define M128F( v, i ) ( _mm_cvtss_f32( _mm_shuffle_ps( (v), (v), (i) ) ) )
+#define M128I( v, i ) ( _mm_cvtsi128_si32( _mm_shuffle_epi32( (v), (i) ) ) )
+#endif
+
 namespace Tmpl8 {
 
 #pragma warning ( push )
@@ -608,8 +621,15 @@ public:
 	{
 		struct
 		{
+#if defined( _MSC_VER )
+			// MSVC allows non-trivial members in anonymous aggregates; GCC/Clang do not.
+			// (bmin3/bmax3 are not used anywhere in the codebase.)
 			union { __m128 bmin4; float bmin[4]; struct { float3 bmin3; }; };
 			union { __m128 bmax4; float bmax[4]; struct { float3 bmax3; }; };
+#else
+			union { __m128 bmin4; float bmin[4]; };
+			union { __m128 bmax4; float bmax[4]; };
+#endif
 		};
 		__m128 bounds[2] = { _mm_setr_ps( 1e34f, 1e34f, 1e34f, 0 ), _mm_setr_ps( -1e34f, -1e34f, -1e34f, 0 ) };
 	};
@@ -627,7 +647,7 @@ public:
 	mat2( float2 a, float2 b ) { cell[0] = a.x, cell[1] = b.x, cell[2] = a.y, cell[3] = b.y; }
 	// mat2( float2 a, float2 b ) { cell[0] = a.x, cell[1] = a.y, cell[2] = b.x, cell[3] = b.y; }
 	mat2( float a, float b, float c, float d ) { cell[0] = a, cell[1] = b, cell[2] = c, cell[3] = d; }
-	__declspec(align(16)) float cell[4] = { 1, 0, 0, 1 };
+	ALIGN(16) float cell[4] = { 1, 0, 0, 1 };
 	constexpr static mat2 Identity() { return mat2{}; }
 	float operator()( const int i, const int j ) const { return cell[i * 2 + j]; }
 	float& operator()( const int i, const int j ) { return cell[i * 2 + j]; }
@@ -638,7 +658,7 @@ class mat4
 {
 public:
 	mat4() = default;
-	__declspec(align(64)) float cell[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+	ALIGN(64) float cell[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 	float& operator [] ( const int idx ) { return cell[idx]; }
 	float operator()( const int i, const int j ) const { return cell[i * 4 + j]; }
 	float& operator()( const int i, const int j ) { return cell[i * 4 + j]; }

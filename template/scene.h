@@ -30,7 +30,7 @@
 
 namespace Tmpl8 {
 
-__declspec(align(64)) class Ray
+ALIGN(64) class Ray
 {
 public:
 	Ray() = default;
@@ -39,19 +39,20 @@ public:
 		O = origin, D = direction, t = distance;
 		// calculate reciprocal ray direction for triangles and AABBs
 		rD = float3( 1 / D.x, 1 / D.y, 1 / D.z );
-	#ifdef SPEEDTRIX
-		d0 = 1, d1 = d2 = 0; // ready for SIMD matrix math
-	#endif
 		objIdx = idx;
 	}
 	float3 IntersectionPoint() const { return O + t * D; }
 	// ray data
-#ifndef SPEEDTRIX
 	float3 O, D, rD;
-#else
-	union { struct { float3 O; float d0; }; __m128 O4; };
-	union { struct { float3 D; float d1; }; __m128 D4; };
-	union { struct { float3 rD; float d2; }; __m128 rD4; };
+#ifdef SPEEDTRIX
+	// SIMD views of the ray data. MSVC aliased these to O/D/rD through
+	// anonymous unions, but GCC/Clang reject non-trivial members inside
+	// anonymous aggregates, so they are built on demand instead.
+	// The w lane matches the old d0/d1/d2 setup: 1 for the origin
+	// (position, homogeneous), 0 for direction and reciprocal direction.
+	__m128 O4() const { return _mm_setr_ps( O.x, O.y, O.z, 1 ); }
+	__m128 D4() const { return _mm_setr_ps( D.x, D.y, D.z, 0 ); }
+	__m128 rD4() const { return _mm_setr_ps( rD.x, rD.y, rD.z, 0 ); }
 #endif
 	float t = 1e34f;
 	int objIdx = -1;
@@ -76,9 +77,9 @@ public:
 	void Intersect( Ray& ray ) const
 	{
 	#if 1
-		const __m128 oc = _mm_sub_ps( ray.O4, _mm_set_ps( 1, 1, this->pos.y, -1.8f ) );
-		const float b = _mm_dp_ps( oc, ray.D4, 0xFF ).m128_f32[0];
-		const float c = _mm_dp_ps( oc, oc, 0xFF ).m128_f32[0];
+		const __m128 oc = _mm_sub_ps( ray.O4(), _mm_set_ps( 1, 1, this->pos.y, -1.8f ) );
+		const float b = M128F( _mm_dp_ps( oc, ray.D4(), 0xFF ), 0 );
+		const float c = M128F( _mm_dp_ps( oc, oc, 0xFF ), 0 );
 	#else
 		float3 oc = ray.O - this->pos;
 		float b = dot( oc, ray.D );
@@ -100,9 +101,9 @@ public:
 	bool IsOccluded( const Ray& ray ) const
 	{
 	#if 1
-		const __m128 oc = _mm_sub_ps( ray.O4, _mm_set_ps( 1, 1, this->pos.y, -1.8f ) );
-		const float b = _mm_dp_ps( oc, ray.D4, 0xFF ).m128_f32[0];
-		const float c = _mm_dp_ps( oc, oc, 0xFF ).m128_f32[0];
+		const __m128 oc = _mm_sub_ps( ray.O4(), _mm_set_ps( 1, 1, this->pos.y, -1.8f ) );
+		const float b = M128F( _mm_dp_ps( oc, ray.D4(), 0xFF ), 0 );
+		const float c = M128F( _mm_dp_ps( oc, oc, 0xFF ), 0 );
 	#else
 		float3 oc = ray.O - this->pos;
 		float b = dot( oc, ray.D );
@@ -219,7 +220,7 @@ public:
 		// using the inverse of the cube transform.
 	#ifdef SPEEDTRIX
 		// an AABB can be efficiently tested with SIMD - and matrix math is easy too. Profit!
-		const __m128 a4 = ray.O4, b4 = ray.D4;
+		const __m128 a4 = ray.O4(), b4 = ray.D4();
 		__m128 v0 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[0] ) ), v1 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[4] ) );
 		__m128 v2 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[8] ) ), v3 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[12] ) );
 		_MM_TRANSPOSE4_PS( v0, v1, v2, v3 );
@@ -233,8 +234,8 @@ public:
 		__m128 t1 = _mm_mul_ps( _mm_sub_ps( bmin4, o4 ), rd4 );
 		__m128 t2 = _mm_mul_ps( _mm_sub_ps( bmax4, o4 ), rd4 );
 		__m128 vmax4 = _mm_max_ps( t1, t2 ), vmin4 = _mm_min_ps( t1, t2 );
-		float tmax = min( vmax4.m128_f32[0], min( vmax4.m128_f32[1], vmax4.m128_f32[2] ) );
-		float tmin = max( vmin4.m128_f32[0], max( vmin4.m128_f32[1], vmin4.m128_f32[2] ) );
+		float tmax = min( M128F( vmax4, 0 ), min( M128F( vmax4, 1 ), M128F( vmax4, 2 ) ) );
+		float tmin = max( M128F( vmin4, 0 ), max( M128F( vmin4, 1 ), M128F( vmin4, 2 ) ) );
 		if (tmin < tmax) if (tmin > 0)
 		{
 			if (tmin < ray.t) ray.t = tmin, ray.objIdx = objIdx;
@@ -272,7 +273,7 @@ public:
 	{
 	#ifdef SPEEDTRIX
 	// an AABB can be efficiently tested with SIMD - and matrix math is easy too. Profit!
-		const __m128 a4 = ray.O4, b4 = ray.D4;
+		const __m128 a4 = ray.O4(), b4 = ray.D4();
 		__m128 v0 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[0] ) ), v1 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[4] ) );
 		__m128 v2 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[8] ) ), v3 = _mm_mul_ps( a4, _mm_load_ps( &invM.cell[12] ) );
 		_MM_TRANSPOSE4_PS( v0, v1, v2, v3 );
@@ -286,12 +287,12 @@ public:
 		__m128 t1 = _mm_mul_ps( _mm_sub_ps( bmin4, o4 ), rd4 );
 		__m128 t2 = _mm_mul_ps( _mm_sub_ps( bmax4, o4 ), rd4 );
 		__m128 vmax4 = _mm_max_ps( t1, t2 ), vmin4 = _mm_min_ps( t1, t2 );
-		float tmax = min( vmax4.m128_f32[0], min( vmax4.m128_f32[1], vmax4.m128_f32[2] ) );
-		float tmin = max( vmin4.m128_f32[0], max( vmin4.m128_f32[1], vmin4.m128_f32[2] ) );
+		float tmax = min( M128F( vmax4, 0 ), min( M128F( vmax4, 1 ), M128F( vmax4, 2 ) ) );
+		float tmin = max( M128F( vmin4, 0 ), max( M128F( vmin4, 1 ), M128F( vmin4, 2 ) ) );
 		return tmax > 0 && tmin < tmax && tmin < ray.t;
 	#else
-		float3 O = TransformPosition_SSE( ray.O4, invM );
-		float3 D = TransformVector_SSE( ray.D4, invM );
+		float3 O = TransformPosition_SSE( ray.O4(), invM );
+		float3 D = TransformVector_SSE( ray.D4(), invM );
 		float rDx = 1 / D.x, rDy = 1 / D.y, rDz = 1 / D.z;
 		float t1 = (b[0].x - O.x) * rDx, t2 = (b[1].x - O.x) * rDx;
 		float t3 = (b[0].y - O.y) * rDy, t4 = (b[1].y - O.y) * rDy;
@@ -399,7 +400,7 @@ class Torus
 {
 public:
 	Torus() = default;
-	Torus::Torus( int idx, float a, float b ) : objIdx( idx )
+	Torus( int idx, float a, float b ) : objIdx( idx )
 	{
 		rc2 = a * a, rt2 = b * b;
 		T = invT = mat4::Identity();
@@ -408,8 +409,8 @@ public:
 	void Intersect( Ray& ray ) const
 	{
 		// via: https://www.shadertoy.com/view/4sBGDy
-		float3 O = TransformPosition_SSE( ray.O4, invT );
-		float3 D = TransformVector_SSE( ray.D4, invT );
+		float3 O = TransformPosition_SSE( ray.O4(), invT );
+		float3 D = TransformVector_SSE( ray.D4(), invT );
 		// extension rays need double precision for the quadratic solver!
 		double po = 1, m = dot( O, O ), k3 = dot( O, D ), k32 = k3 * k3;
 		// bounding sphere test
@@ -480,8 +481,8 @@ public:
 	bool IsOccluded( const Ray& ray ) const
 	{
 		// via: https://www.shadertoy.com/view/4sBGDy
-		float3 O = TransformPosition_SSE( ray.O4, invT );
-		float3 D = TransformVector_SSE( ray.D4, invT );
+		float3 O = TransformPosition_SSE( ray.O4(), invT );
+		float3 D = TransformVector_SSE( ray.D4(), invT );
 		float po = 1, m = dot( O, O ), k3 = dot( O, D ), k32 = k3 * k3;
 		// bounding sphere test
 		float v = k32 - m + r2;
@@ -549,7 +550,7 @@ public:
 		float3 N = normalize( L * (dot( L, L ) - rt2 - rc2 * float3( 1, 1, -1 )) );
 		return TransformVector( N, T );
 	}
-	float3 Torus::GetAlbedo( const float3 I ) const
+	float3 GetAlbedo( const float3 I ) const
 	{
 		return float3( 1 ); // material.albedo;
 	}
@@ -738,15 +739,15 @@ public:
 		static const __m128 idmin = _mm_castsi128_ps( _mm_setr_epi32( 4, 6, 8, -1 ) );
 		static const __m128 idmax = _mm_castsi128_ps( _mm_setr_epi32( 5, 7, 9, -1 ) );
 		static const __m128 zero4 = _mm_setzero_ps();
-		const __m128 selmask = _mm_cmpge_ps( ray.D4, zero4 );
+		const __m128 selmask = _mm_cmpge_ps( ray.D4(), zero4 );
 		const __m128i idx4 = _mm_castps_si128( _mm_blendv_ps( idmin, idmax, selmask ) );
 		const __m128 x4 = _mm_blendv_ps( x4min, x4max, selmask );
-		const __m128 d4 = _mm_sub_ps( zero4, _mm_mul_ps( _mm_add_ps( ray.O4, x4 ), ray.rD4 ) );
+		const __m128 d4 = _mm_sub_ps( zero4, _mm_mul_ps( _mm_add_ps( ray.O4(), x4 ), ray.rD4() ) );
 		const __m128 mask4 = _mm_cmple_ps( d4, zero4 );
 		const __m128 t4 = _mm_blendv_ps( d4, _mm_set1_ps( 1e34f ), mask4 );
-		/* first: unconditional */  ray.t = t4.m128_f32[0], ray.objIdx = idx4.m128i_i32[0];
-		if (t4.m128_f32[1] < ray.t) ray.t = t4.m128_f32[1], ray.objIdx = idx4.m128i_i32[1];
-		if (t4.m128_f32[2] < ray.t) ray.t = t4.m128_f32[2], ray.objIdx = idx4.m128i_i32[2];
+		/* first: unconditional */  ray.t = M128F( t4, 0 ), ray.objIdx = M128I( idx4, 0 );
+		if (M128F( t4, 1 ) < ray.t) ray.t = M128F( t4, 1 ), ray.objIdx = M128I( idx4, 1 );
+		if (M128F( t4, 2 ) < ray.t) ray.t = M128F( t4, 2 ), ray.objIdx = M128I( idx4, 2 );
 	#else
 		if (ray.D.x < 0) PLANE_X( 3, 4 ) else PLANE_X( -2.99f, 5 );
 		if (ray.D.y < 0) PLANE_Y( 1, 6 ) else PLANE_Y( -2, 7 );
@@ -766,10 +767,10 @@ public:
 		const __m128 maskedT = _mm_and_ps( t, _mm_and_ps(
 			_mm_and_ps( _mm_cmpgt_ps( Ix, nsize ), _mm_cmplt_ps( Ix, size ) ),
 			_mm_and_ps( _mm_cmpgt_ps( Iz, nsize ), _mm_cmplt_ps( Iz, size ) ) ) );
-		if (maskedT.m128_f32[3] > 0) ray.t = maskedT.m128_f32[3], ray.objIdx = 0;
-		if (maskedT.m128_f32[2] > 0) ray.t = maskedT.m128_f32[2], ray.objIdx = 0;
-		if (maskedT.m128_f32[1] > 0) ray.t = maskedT.m128_f32[1], ray.objIdx = 0;
-		if (maskedT.m128_f32[0] > 0) ray.t = maskedT.m128_f32[0], ray.objIdx = 0;
+		if (M128F( maskedT, 3 ) > 0) ray.t = M128F( maskedT, 3 ), ray.objIdx = 0;
+		if (M128F( maskedT, 2 ) > 0) ray.t = M128F( maskedT, 2 ), ray.objIdx = 0;
+		if (M128F( maskedT, 1 ) > 0) ray.t = M128F( maskedT, 1 ), ray.objIdx = 0;
+		if (M128F( maskedT, 0 ) > 0) ray.t = M128F( maskedT, 0 ), ray.objIdx = 0;
 	#else
 		for (int i = 0; i < 4; i++) quad[i].Intersect( ray );
 	#endif
@@ -779,9 +780,9 @@ public:
 	#ifdef SPEEDTRIX // hardcoded spheres, a bit faster this way but very ugly
 		{
 			// SIMD sphere intersection code by Jesse Vrooman
-			const __m128 oc = _mm_sub_ps( ray.O4, sphere.pos4 );
-			const float b = _mm_dp_ps( oc, ray.D4, 0x71 ).m128_f32[0];
-			const float d = b * b - (_mm_dp_ps( oc, oc, 0x71 ).m128_f32[0] - 0.36f);
+			const __m128 oc = _mm_sub_ps( ray.O4(), sphere.pos4 );
+			const float b = M128F( _mm_dp_ps( oc, ray.D4(), 0x71 ), 0 );
+			const float d = b * b - (M128F( _mm_dp_ps( oc, oc, 0x71 ), 0 ) - 0.36f);
 			if (d > 0)
 			{
 				const float t = -b - sqrtf( d );
@@ -792,9 +793,9 @@ public:
 		{
 			// SIMD sphere intersection code by Jesse Vrooman
 			const static __m128 s4 = _mm_setr_ps( 0, 2.5f, -3.07f, 1 );
-			const __m128 oc = _mm_sub_ps( ray.O4, s4 );
-			const float b = _mm_dp_ps( oc, ray.D4, 0x71 ).m128_f32[0];
-			const float d = b * b - (_mm_dp_ps( oc, oc, 0x71 ).m128_f32[0] - 64.0f);
+			const __m128 oc = _mm_sub_ps( ray.O4(), s4 );
+			const float b = M128F( _mm_dp_ps( oc, ray.D4(), 0x71 ), 0 );
+			const float d = b * b - (M128F( _mm_dp_ps( oc, oc, 0x71 ), 0 ) - 64.0f);
 			if (d > 0)
 			{
 				const float t = sqrtf( d ) - b;
@@ -891,7 +892,7 @@ public:
 	{
 		return objIdx == 3 ? float3( 0.5f, 0, 0.5f ) : float3( 0 );
 	}
-	__declspec(align(64)) // start a new cacheline here
+	ALIGN(64) // start a new cacheline here
 		float animTime = 0;
 #ifdef FOURLIGHTS
 	Quad quad[4];
@@ -904,6 +905,6 @@ public:
 	Plane plane[6];
 	Torus torus;
 	
-	AccelerationStructure* accelerationStructure; // triangle mesh acceleration structure
+	AccelerationStructure* accelerationStructure = nullptr; // triangle mesh acceleration structure
 	};
 }
