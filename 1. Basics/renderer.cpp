@@ -81,9 +81,8 @@ void Renderer::BuildAccelerationStructure()
 // -----------------------------------------------------------
 // Evaluate light transport
 // -----------------------------------------------------------
-float3 Renderer::Trace( Ray& ray )
+float3 Renderer::Trace( Ray& ray, TraceStats& stats ) const
 {
-	TraceStats stats; // per-ray instrumentation: BVH traversal steps and triangle tests
 	scene.FindNearest( ray, &stats );
 	// heatmap views (green = cheap, red = expensive), as in the lectures
 	if (viewMode >= 2)
@@ -109,6 +108,33 @@ float3 Renderer::Trace( Ray& ray )
 	return albedo;
 }
 
+void Renderer::InitializeRecording()
+{
+	printf("Starting recording for %.1f seconds ..\n", recordTime);
+	recordingTimerActive = true;
+	recordingTimer.reset();
+	
+	totalFrameTimeElapsed = 0;
+	totalFrames = 0;
+	totalIntersections = 0;
+	totalTraversals = 0;
+	totalRaysHitRoot = 0;
+}
+
+void Renderer::ReportRecording() const
+{
+	double averageMs = totalFrameTimeElapsed / static_cast<double>(totalFrames);
+	double averageIntersectionsPerPixel = static_cast<double>(totalIntersections) / totalRaysHitRoot;
+	double averageTraversalsPerPixel = static_cast<double>(totalTraversals) / totalRaysHitRoot;
+	
+	printf("\n--- Acceleration Structure Statistics ---\n");
+	printf("Used acceleration structure enum value: %i\n", accelerationStructureType);
+	printf("Average frame time: %.3f ms\n", averageMs);
+	printf("Intersections per ray that hit acceleration structure: %.3f\n", averageIntersectionsPerPixel);
+	printf("Traversal steps per that hit acceleration structure: %.3f\n", averageTraversalsPerPixel);
+	printf("-----------------------------------------\n");
+}
+
 // -----------------------------------------------------------
 // Main application tick function - Executed once per frame
 // -----------------------------------------------------------
@@ -118,8 +144,15 @@ void Renderer::Tick( float deltaTime )
 	if (animating) scene.SetTime( anim_time += deltaTime * 0.002f );
 	// pixel loop
 	Timer t;
+	
+	totalFrames++;
+	
+	// Temp variables
+	uint64_t intersections = 0, traversals = 0;
+	uint rayCountHitRoot = 0;
+	
 	// lines are executed as OpenMP parallel tasks (disabled in DEBUG)
-#pragma omp parallel for schedule(dynamic)
+#pragma omp parallel for schedule(dynamic) reduction(+:intersections, traversals, rayCountHitRoot)
 	for (int y = 0; y < SCRHEIGHT; y++)
 	{
 		// trace a primary ray for each pixel on the line
@@ -129,18 +162,72 @@ void Renderer::Tick( float deltaTime )
 			// so the primary ray needs to be an lvalue
 			const Ray primaryRay = camera.GetPrimaryRay( (float)x, (float)y );
 			Ray ray = primaryRay;
-			float4 pixel = float4( Trace( ray ), 0 );
+			
+			TraceStats stats;
+			float4 pixel = float4( Trace( ray, stats ), 0 );
+			
+			intersections += stats.intersectionTests;
+			traversals += stats.traversalSteps;
+			
+			if (stats.hitRoot)
+				rayCountHitRoot++;
+			
 			// translate accumulator contents to rgb32 pixels
 			screen->pixels[x + y * SCRWIDTH] = RGBF32_to_RGB8( &pixel );
 			accumulator[x + y * SCRWIDTH] = pixel;
 		}
 	}
 	
+	totalFrameTimeElapsed += t.elapsed() * 1000.f;
+	totalIntersections += intersections;
+	totalTraversals += traversals;
+	totalRaysHitRoot += rayCountHitRoot;
+	
 	// performance report - running average - ms, MRays/s
-	AnalyzePerformance(t);
+	AnalyzeRealTimePerformance(t);
+	
+	if (recordingTimer.elapsed() > recordTime && recordingTimerActive)
+	{
+		recordingTimerActive = false;
+		ReportRecording();
+	}
 	
 	// handle user input
 	camera.HandleInput( deltaTime );
+}
+
+void Renderer::MeshUI()
+{
+	const char* meshPath;
+	float scale = 1.f;
+	float3 rotation = float3(0);
+	float3 position = float3( 0, -0.3f, 0.5f );
+		
+	if (static_cast<MeshType>(meshType) == Robot)
+	{
+		scale = 1.3f;
+		meshPath = "../assets/unity.tri";
+	}
+	else if (static_cast<MeshType>(meshType) == Dinosaur)
+	{
+		scale = 2.f;
+		rotation.z = 110.f;
+		meshPath = "../assets/Triceratops.tri";
+	}
+	else // Kitchen
+	{
+		scale = 3.f;
+		position.x = 0.65f;
+		position.z = -0.4f;
+		position.y = 0.1f;
+		rotation.y = 90.f;
+		meshPath = "../assets/kitchen.tri";
+	}
+		
+	if (!meshLoader::LoadMesh( meshPath, scale, position, rotation, scene.accelerationStructure->tris))
+		FatalError((std::string("Could not load ") + meshPath).c_str());
+		
+	BuildAccelerationStructure();
 }
 
 // -----------------------------------------------------------
@@ -160,36 +247,7 @@ void Renderer::UI()
 	
 	if (ImGui::Combo("Mesh", &meshType, "Robot\0Dinosaur\0Kitchen\0"))
 	{
-		const char* meshPath;
-		float scale = 1.f;
-		float3 rotation = float3(0);
-		float3 position = float3( 0, -0.3f, 0.5f );
-		
-		if (static_cast<MeshType>(meshType) == Robot)
-		{
-			scale = 1.3f;
-			meshPath = "../assets/unity.tri";
-		}
-		else if (static_cast<MeshType>(meshType) == Dinosaur)
-		{
-			scale = 2.f;
-			rotation.z = 110.f;
-			meshPath = "../assets/Triceratops.tri";
-		}
-		else // Kitchen
-		{
-			scale = 3.f;
-			position.x = 0.65f;
-			position.z = -0.4f;
-			position.y = 0.1f;
-			rotation.y = 90.f;
-			meshPath = "../assets/kitchen.tri";
-		}
-		
-		if (!meshLoader::LoadMesh( meshPath, scale, position, rotation, scene.accelerationStructure->tris))
-			FatalError((std::string("Could not load ") + meshPath).c_str());
-		
-		BuildAccelerationStructure();
+		MeshUI();
 	}
 
 	AccelerationStructureUI();
@@ -201,6 +259,11 @@ void Renderer::UI()
 	if (ImGui::CollapsingHeader("Performance Analysis", ImGuiTreeNodeFlags_DefaultOpen))
 	{
 		ImGui::Text( "%.2f ms (%.1f fps) - %.1f Mrays/s", averageMS, fps, raysPerSecond / 1000);
+		
+		if (ImGui::Button("Record Performance"))
+		{
+			InitializeRecording();
+		}
 	}
 	
 	// ray query on mouse
@@ -272,7 +335,7 @@ void Renderer::AccelerationStructureUI()
 	}
 }
 
-void Renderer::AnalyzePerformance(Timer t)
+void Renderer::AnalyzeRealTimePerformance(Timer t)
 {
 	averageMS = (1 - alpha) * averageMS + alpha * t.elapsed() * 1000;
 	

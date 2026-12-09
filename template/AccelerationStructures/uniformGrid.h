@@ -113,6 +113,9 @@ public:
 		float tEnter, tExit;
 		if (!ClipRayToGrid( ray, tEnter, tExit ) || tEnter > ray.t)
 			return;
+		
+		if (stats)
+			stats->hitRoot = true;
 
 		// snap to the entry cell and initialise the DDA state
 		int3 c = GridCell( ray.O + ray.D * tEnter );

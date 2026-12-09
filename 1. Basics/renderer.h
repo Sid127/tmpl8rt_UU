@@ -19,6 +19,7 @@ public:
 	void Init() override;
 
 	void Tick( float deltaTime );
+	void MeshUI();
 	void AccelerationStructureUI();
 
 	void Shutdown() override
@@ -41,8 +42,13 @@ public:
 	void KeyDown( int key ) { /* implement if you want to handle keys */ }
 	
 	/** Ray tracing */
-	float3 Trace( Ray& ray );
-	void AnalyzePerformance(Timer t);
+	float3 Trace( Ray& ray, TraceStats& stats ) const;
+	
+	/** Performance */
+	void InitializeRecording();
+	void ReportRecording() const;
+	
+	void AnalyzeRealTimePerformance(Timer t);
 
 	/** BVH */
 	void InitializeAccelerationStructure();
@@ -79,10 +85,26 @@ public:
 	float heatMax = 64;			// heatmap scale: value that maps to full red
 	float buildTimeMs = 0;		// last BVH build time
 	
+	// Statistics for display
 	float averageMS = 10;
 	float alpha = 1;
 	float fps;
 	float raysPerSecond;
+	
+	/** Render Report Statistics */
+	
+	// Number of seconds we will measure performance
+	float recordTime = 10.f;
+	
+	Timer recordingTimer;
+	bool recordingTimerActive = false;
+	
+	// Frame time is different from recordTime, as time is also spend on the UI and application, which we will not count.
+	double totalFrameTimeElapsed;
+	uint totalFrames;
+	uint64_t totalIntersections;
+	uint64_t totalTraversals;
+	uint totalRaysHitRoot;
 };
 
 } // namespace Tmpl8

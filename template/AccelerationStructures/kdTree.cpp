@@ -39,7 +39,14 @@ void KdTree::Intersect(Ray& ray, TraceStats* stats) const
 {
     float tMin, tMax;
     if (IntersectAABB(ray, root->aabbMin, root->aabbMax, tMin, tMax) >= 1e30f)
+    {
+        if (stats)
+            stats->traversalSteps++;
         return;
+    }
+    
+    if (stats)
+        stats->hitRoot = true;
     
     RecIntersect(ray, root, tMin, tMax, stats);
 }

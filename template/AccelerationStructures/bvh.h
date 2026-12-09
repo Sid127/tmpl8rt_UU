@@ -53,7 +53,7 @@ public:
 		uint sp = 0;
 		while (true)
 		{
-			if (stats) 
+			if (stats)
 				stats->traversalSteps++;
 			
 			if (node->isLeaf())
@@ -62,7 +62,7 @@ public:
 				{
 					const uint idx = trisIdx[node->leftFirst + i];
 					
-					if (stats) 
+					if (stats)
 						stats->intersectionTests++;
 					
 					IntersectTri( ray, tris[idx], idx );
@@ -97,6 +97,9 @@ public:
 			}
 			else
 			{
+				if (stats)
+					stats->hitRoot = true;
+				
 				node = child1;
 				if (dist2 != 1e30f) 
 					stack[sp++] = child2;
@@ -116,7 +119,9 @@ public:
 		uint sp = 0;
 		while (true)
 		{
-			if (stats) stats->traversalSteps++;
+			if (stats) 
+				stats->traversalSteps++;
+			
 			if (node->isLeaf())
 			{
 				for (uint i = 0; i < node->triCount; i++)
