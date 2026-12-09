@@ -18,7 +18,7 @@ void Renderer::Init()
 	
 	InitializeAccelerationStructure();
 	
-	if (!meshLoader::LoadMesh( "../assets/unity.tri", 1.4f, float3( 0, -0.3f, 0.5f ), scene.accelerationStructure->tris))
+	if (!meshLoader::LoadMesh( "../assets/unity.tri", 1.3f, float3( 0, -0.3f, 0.5f ), float3(0.f, 0.f, 0.f ), scene.accelerationStructure->tris))
 		FatalError( "Could not load ../assets/unity.tri" );
 	
 	BuildAccelerationStructure();
@@ -158,6 +158,40 @@ void Renderer::UI()
 	
 	ImGui::Combo( "View", &viewMode, "Albedo\0Normals\0Traversal steps\0Intersection tests\0" );
 	
+	if (ImGui::Combo("Mesh", &meshType, "Robot\0Dinosaur\0Kitchen\0"))
+	{
+		const char* meshPath;
+		float scale = 1.f;
+		float3 rotation = float3(0);
+		float3 position = float3( 0, -0.3f, 0.5f );
+		
+		if (static_cast<MeshType>(meshType) == Robot)
+		{
+			scale = 1.3f;
+			meshPath = "../assets/unity.tri";
+		}
+		else if (static_cast<MeshType>(meshType) == Dinosaur)
+		{
+			scale = 2.f;
+			rotation.z = 110.f;
+			meshPath = "../assets/Triceratops.tri";
+		}
+		else // Kitchen
+		{
+			scale = 3.f;
+			position.x = 0.65f;
+			position.z = -0.4f;
+			position.y = 0.1f;
+			rotation.y = 90.f;
+			meshPath = "../assets/kitchen.tri";
+		}
+		
+		if (!meshLoader::LoadMesh( meshPath, scale, position, rotation, scene.accelerationStructure->tris))
+			FatalError((std::string("Could not load ") + meshPath).c_str());
+		
+		BuildAccelerationStructure();
+	}
+
 	AccelerationStructureUI();
 	
 	if (viewMode >= 2) 

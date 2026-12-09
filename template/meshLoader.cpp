@@ -1,7 +1,7 @@
 #include "precomp.h"
 #include "meshLoader.h"
 
-bool meshLoader::LoadMesh( const char* file, float size, float3 position, vector<Tri>& tris)
+bool meshLoader::LoadMesh( const char* file, float size, float3 position, float3 rotation, vector<Tri>& tris)
 {
     ifstream f( file );
     if (!f.is_open()) 
@@ -41,11 +41,29 @@ bool meshLoader::LoadMesh( const char* file, float size, float3 position, vector
     
     for (Tri& t : tris)
     {
-        t.v0 = (t.v0 - center) * s + position;
-        t.v1 = (t.v1 - center) * s + position;
-        t.v2 = (t.v2 - center) * s + position;
+        TransformVertex( t.v0, s, rotation, center, position );
+        TransformVertex( t.v1, s, rotation, center, position );
+        TransformVertex( t.v2, s, rotation, center, position );
         t.centroid = (t.v0 + t.v1 + t.v2) * (1.0f / 3.0f);
     }
     
     return true;
+}
+
+void meshLoader::TransformVertex(float3& vertex, float scale, const float3& rotation, const float3& center, const float3& position)
+{
+    float3 p = vertex - center;
+    
+    constexpr float degreesToRadians = PI / 180.0f;
+    
+    float3 r = rotation * degreesToRadians;
+    
+    float3 c = float3(cosf(r.x), cosf(r.y), cosf(r.z));
+    float3 s = float3(sinf(r.x), sinf(r.y), sinf(r.z));
+    
+    p = float3( p.x, p.y * c.x - p.z * s.x, p.y * s.x + p.z * c.x );
+    p = float3( p.x * c.y + p.z * s.y, p.y, -p.x * s.y + p.z * c.y );
+    p = float3( p.x * c.z - p.y * s.z, p.x * s.z + p.y * c.z, p.z );
+    
+    vertex = p * scale + position;
 }

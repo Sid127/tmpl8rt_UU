@@ -4,6 +4,13 @@
 
 namespace Tmpl8
 {
+	
+enum MeshType : uint8_t
+{
+	Robot,
+	Dinosaur,
+	Kitchen
+};
 
 class Renderer : public TheApp
 {
@@ -56,6 +63,8 @@ public:
 	
 	/** Render Settings*/
 	int viewMode = 1;			// 0: albedo, 1: normals, 2: traversal steps, 3: intersection tests
+	
+	int meshType = 0;
 	
 	/** Acceleration Structure */
 	AccelerationStructureType accelerationStructureType = Bvh;
