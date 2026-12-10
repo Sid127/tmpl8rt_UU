@@ -102,7 +102,59 @@ void KdTree::RecIntersect(Ray& ray, const unique_ptr<KDNode>& node, float tMin, 
 
 bool KdTree::IsOccluded(const Ray& ray, TraceStats* stats) const
 {
-    // TODO?: Not needed unless we want shading
+    if (!root)
+        return false;
+    
+    float tMin, tMax;
+    if (IntersectAABB(ray, root->aabbMin, root->aabbMax, tMin, tMax) >= 1e30f)
+        return false;
+    
+    if (stats)
+        stats->hitRoot = true;
+    
+    return RecOccluded(ray, root, tMin, tMax, stats);
+}
+
+bool KdTree::RecOccluded(const Ray& ray, const unique_ptr<KDNode>& node, float tMin, float tMax, TraceStats* stats) const
+{
+    if (stats)
+        stats->traversalSteps++;
+    
+    if (node->IsLeaf())
+    {
+        for (uint id : node->trisIdx)
+        {
+            if (stats)
+                stats->intersectionTests++;
+            
+            if (TriOccludes(ray, tris[id]))
+                return true;
+        }
+        
+        return false;
+    }
+    
+    // Same near/far split logic as RecIntersect, but without closest-hit bookkeeping.
+    float tToSplit = (node->height - ray.O.cell[node->axis]) * ray.rD.cell[node->axis];
+    
+    bool leftIsNear = ray.O.cell[node->axis] < node->height || (ray.O.cell[node->axis] == node->height && ray.D.cell[node->axis] <= 0);
+    
+    const unique_ptr<KDNode>& nearNode = leftIsNear ? node->left : node->right;
+    const unique_ptr<KDNode>& farNode = leftIsNear ? node->right : node->left;
+    
+    if (tToSplit > tMax || tToSplit <= 0)
+        return RecOccluded(ray, nearNode, tMin, tMax, stats);
+    
+    if (tToSplit < tMin)
+        return RecOccluded(ray, farNode, tMin, tMax, stats);
+    
+    if (RecOccluded(ray, nearNode, tMin, tToSplit, stats))
+        return true;
+    
+    // The far child can only occlude if the split plane lies before the closest hit so far.
+    if (tToSplit < ray.t && RecOccluded(ray, farNode, tToSplit, tMax, stats))
+        return true;
+    
     return false;
 }
 

@@ -91,6 +91,9 @@ private:
     /** */
     void RecIntersect(Ray& ray, const unique_ptr<KDNode>& node, float tMin, float tMax, TraceStats* stats) const;
     
+    /** Any-hit traversal for shadow rays; stops at the first occluder. */
+    bool RecOccluded(const Ray& ray, const unique_ptr<KDNode>& node, float tMin, float tMax, TraceStats* stats) const;
+    
     /** Is recursively called on partitions of the root's AABB to build the tree. */
     void RecBuild(KDNode& node, const vector<ClippedTriangle>& clippedTriangles,
         const vector<PlaneSweepEvent>& events, vector<EventSide>& eventSide, uint depth = 0);
