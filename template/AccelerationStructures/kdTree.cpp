@@ -11,7 +11,8 @@ void KdTree::Build()
     maxDepth = 0;
     
     // From https://www.pbr-book.org/3ed-2018/Primitives_and_Intersection_Acceleration/Kd-Tree_Accelerator
-    maxAllowedDepth = 8 + 1.3 * std::log2(tris.size());
+    // log2(0) is -inf, which would be undefined behaviour when stored in maxAllowedDepth.
+    maxAllowedDepth = tris.empty() ? 0 : static_cast<uint>(8 + 1.3 * std::log2(tris.size()));
     
     root = make_unique<KDNode>();
     
