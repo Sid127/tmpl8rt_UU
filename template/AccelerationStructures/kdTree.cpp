@@ -540,7 +540,7 @@ void KdTree::InitializeAABB(KDNode& node) const
     node.aabbMin = float3( FLT_MAX );
     node.aabbMax = float3( -FLT_MAX );
     
-    for (uint i : node.trisIdx)
+    for (const uint i : node.trisIdx)
     {
         const Tri& t = tris[i];
 
@@ -573,16 +573,22 @@ void KdTree::UpdateNodeBounds(KDNode& node, const KDNode& parent,
     switch (axis)
     {
     case 0:
-        if (bIsLeftOfPlane) node.aabbMax.x = splitPos;
-        else node.aabbMin.x = splitPos;
+        if (bIsLeftOfPlane) 
+            node.aabbMax.x = splitPos;
+        else 
+            node.aabbMin.x = splitPos;
         break;
     case 1:
-        if (bIsLeftOfPlane) node.aabbMax.y = splitPos;
-        else node.aabbMin.y = splitPos;
+        if (bIsLeftOfPlane) 
+            node.aabbMax.y = splitPos;
+        else 
+            node.aabbMin.y = splitPos;
         break;
     case 2:
-        if (bIsLeftOfPlane) node.aabbMax.z = splitPos;
-        else node.aabbMin.z = splitPos;
+        if (bIsLeftOfPlane) 
+            node.aabbMax.z = splitPos;
+        else 
+            node.aabbMin.z = splitPos;
         break;
     default:
         break;

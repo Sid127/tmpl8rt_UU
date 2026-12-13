@@ -1,0 +1,71 @@
+Scene: Robot
+
+Structure: BVH Midpoint
+Build: 2.2ms
+Inter: 14.56
+Travers: 18.427
+
+Structure: BVH SAH
+Build: 12.1 ms
+Inter: 1.567
+Travers: 18.907
+
+Structure: KD-Tree
+Build: 155.1ms
+Inter: 1.358
+Travers: 23.348
+
+Structure: Grid
+Build: 0.5ms
+Inter: 14.152
+Travers: 20.027
+
+Scene: Dinosaur
+
+Structure: BVH Midpoint
+Build: 5.8ms
+Inter: 6.109
+Travers: 22.642
+
+Structure: BVH SAH
+Build: 29.4ms
+Inter: 1.742
+Travers: 21.746
+
+Structure: KD-Tree
+Build: 308.1ms
+Inter: 2.068
+Travers: 29.710
+
+Structure: Grid
+Build: 0.9ms
+Inter: 60.344
+Travers: 7.760
+
+
+Scene: Kitchen
+
+Structure: BVH Midpoint
+Build: 18.4ms
+Inter: TOO SLOW TO RECORD (<0.1fps)
+Travers: TOO SLOW TO RECORD (<0.1 fps)
+
+Structure: BVH SAH
+Build: 377.9ms
+Inter: 5.134
+Travers: 53.149
+
+Structure: KD-Tree
+Build: 4277.7ms
+Inter: 3.694
+Travers: 60.043
+
+Structure: Grid
+Build: 6.5ms
+Inter: 830.719
+Travers: 30.729
+
+
+
+
+

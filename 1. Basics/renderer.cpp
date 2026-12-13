@@ -28,7 +28,6 @@ void Renderer::Init()
 void Renderer::InitializeAccelerationStructure()
 {
 	vector<Tri> tris;
-	vector<uint> trisIdx;
 	
 	// Swap acceleration structures
 	if (scene.accelerationStructure)
@@ -149,6 +148,7 @@ void Renderer::Tick( float deltaTime )
 	
 	// Temp variables
 	uint64_t intersections = 0, traversals = 0;
+
 	uint rayCountHitRoot = 0;
 	
 	// lines are executed as OpenMP parallel tasks (disabled in DEBUG)

@@ -88,7 +88,6 @@ private:
     /** No nodes will be generated beyond this depth, and the current node at this depth will force all triangles in it together.*/
     uint maxAllowedDepth;
     
-    /** */
     void RecIntersect(Ray& ray, const unique_ptr<KDNode>& node, float tMin, float tMax, TraceStats* stats) const;
     
     /** Any-hit traversal for shadow rays; stops at the first occluder. */
@@ -115,10 +114,9 @@ private:
     /** Clip a polygon (originally triangle), such that it does not cross the plane. */
     static void ClipPolygonToPlane(const ClippedTriangle& input, ClippedTriangle& output, int planeAxis, float planeHeight, bool keepGreater);
     
+    /** Plane sweep event management */
     void FindEvents(const KDNode& node, const vector<uint>& trisIdx, vector<ClippedTriangle>& clippedTriangles, vector<PlaneSweepEvent>& events) const;
-
     static void SortEvents(vector<PlaneSweepEvent>& events);
-
     static void MergeEvents(const vector<PlaneSweepEvent>& eventsA, const vector<PlaneSweepEvent>& eventsB, vector<PlaneSweepEvent>& eventsMerged);
     
     /** Initialize the AABB on the root of the tree, such that it encloses all triangles */
