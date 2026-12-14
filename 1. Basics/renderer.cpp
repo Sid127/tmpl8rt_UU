@@ -367,6 +367,9 @@ void Renderer::RunBenchmark( const char* path )
 			fprintf( out, "\nStructure: %s\nBuild: %.1fms\n", bs.name, buildMs );
 			printf( "Structure: %s - build %.1f ms\n", bs.name, buildMs );
 			
+			// update viewport to show current benchmark state
+			cameraPreset = 0; // reset to Front for visual feedback
+			
 			// bounding sphere of the loaded mesh, for camera presets
 			float3 mn( 1e30f, 1e30f, 1e30f ), mx( -1e30f, -1e30f, -1e30f );
 			const vector<Tri>& tris = scene.accelerationStructure->tris;
@@ -382,6 +385,7 @@ void Renderer::RunBenchmark( const char* path )
 			for ( int p = 0; p < CameraPresetCount; p++ )
 			{
 				ApplyCameraPreset( center, radius, CameraPresets[p] );
+				cameraPreset = p; // sync UI dropdown with benchmark camera
 				
 				uint64_t sumTrav = 0, sumInt = 0;
 				uint rays = 0;
