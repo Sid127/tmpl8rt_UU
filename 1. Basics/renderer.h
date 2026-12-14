@@ -49,6 +49,9 @@ public:
 	/** Camera angle presets (see CameraPresets) */
 	void ApplyCameraPreset( int idx );
 	void ApplyCameraPreset( const float3& center, const float radius, const CameraPreset& preset );
+	
+	/** Headless benchmark: all scenes x structures x camera angles -> text file */
+	void RunBenchmark( const char* path );
 
 	void Shutdown() override
 	{
@@ -140,7 +143,10 @@ public:
 	// Per-ray extremes, tracked continuously (rays that hit the root only)
 	uint minTraversals = (uint)-1, maxTraversals = 0;
 	uint minIntersections = (uint)-1, maxIntersections = 0;
+	
+	/** Benchmark settings */
 	int cameraPreset = 0;	// index into CameraPresets
+	int benchStride = 1;	// trace every benchStride-th pixel (1 = full res)
 };
 
 } // namespace Tmpl8

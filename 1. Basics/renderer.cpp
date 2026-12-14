@@ -319,6 +319,116 @@ void Renderer::ApplyCameraPreset( int idx )
 }
 
 // -----------------------------------------------------------
+// Automated benchmark: every scene x every acceleration structure x
+// every camera preset. Traces primary rays over the full frame (with
+// an optional pixel stride) and writes avg/min/max traversal steps and
+// intersection tests per ray, plus build times, to a text file.
+// Triggered from the "Run full benchmark" button in the UI.
+// -----------------------------------------------------------
+void Renderer::RunBenchmark( const char* path )
+{
+	FILE* out = fopen( path, "w" );
+	if ( !out ) { printf( "Could not open %s for writing\n", path ); return; }
+	
+	struct BenchStructure
+	{
+		const char* name;
+		AccelerationStructureType type;
+		int splitMode; // BVH only: 0 = midpoint, 1 = SAH
+	};
+	static const BenchStructure benchStructures[] =
+	{
+		{ "BVH Midpoint", Bvh, 0 },
+		{ "BVH SAH", Bvh, 1 },
+		{ "KD-Tree", KDTree, 0 },
+		{ "Grid", UniformGrid, 0 },
+	};
+	static const char* sceneNames[] = { "Robot", "Dinosaur", "Kitchen" };
+	
+	const int stride = benchStride < 1 ? 1 : benchStride;
+	
+	for ( int sceneIdx = 0; sceneIdx < 3; sceneIdx++ )
+	{
+		meshType = sceneIdx;
+		fprintf( out, "Scene: %s\n", sceneNames[sceneIdx] );
+		printf( "\n=== Scene: %s ===\n", sceneNames[sceneIdx] );
+		
+		for ( const BenchStructure& bs : benchStructures )
+		{
+			accelerationStructureType = bs.type;
+			splitMode = bs.splitMode;
+			InitializeAccelerationStructure();
+			LoadMeshFor( sceneIdx );
+			
+			Timer buildTimer;
+			scene.accelerationStructure->Build();
+			const double buildMs = buildTimer.elapsed() * 1000.0;
+			
+			fprintf( out, "\nStructure: %s\nBuild: %.1fms\n", bs.name, buildMs );
+			printf( "Structure: %s - build %.1f ms\n", bs.name, buildMs );
+			
+			// bounding sphere of the loaded mesh, for camera presets
+			float3 mn( 1e30f, 1e30f, 1e30f ), mx( -1e30f, -1e30f, -1e30f );
+			const vector<Tri>& tris = scene.accelerationStructure->tris;
+			for ( const Tri& t : tris )
+				for ( const float3* v : { &t.v0, &t.v1, &t.v2 } )
+				{
+					mn.x = fminf( mn.x, v->x ); mn.y = fminf( mn.y, v->y ); mn.z = fminf( mn.z, v->z );
+					mx.x = fmaxf( mx.x, v->x ); mx.y = fmaxf( mx.y, v->y ); mx.z = fmaxf( mx.z, v->z );
+				}
+			const float3 center = ( mn + mx ) * 0.5f;
+			const float radius = fmaxf( 0.5f * length( mx - mn ), 0.1f );
+			
+			for ( int p = 0; p < CameraPresetCount; p++ )
+			{
+				ApplyCameraPreset( center, radius, CameraPresets[p] );
+				
+				uint64_t sumTrav = 0, sumInt = 0;
+				uint rays = 0;
+				uint minTrav = (uint)-1, maxTrav = 0, minInt = (uint)-1, maxInt = 0;
+				
+				#pragma omp parallel for schedule(dynamic) \
+					reduction(+:sumTrav, sumInt, rays) \
+					reduction(min:minTrav) reduction(max:maxTrav) \
+					reduction(min:minInt) reduction(max:maxInt)
+				for ( int y = 0; y < SCRHEIGHT; y += stride )
+				{
+					for ( int x = 0; x < SCRWIDTH; x += stride )
+					{
+						Ray ray = camera.GetPrimaryRay( (float)x, (float)y );
+						TraceStats stats;
+						scene.FindNearest( ray, &stats );
+						if ( !stats.hitRoot ) continue;
+						rays++;
+						sumTrav += stats.traversalSteps;
+						sumInt += stats.intersectionTests;
+						if ( stats.traversalSteps < minTrav ) minTrav = stats.traversalSteps;
+						if ( stats.traversalSteps > maxTrav ) maxTrav = stats.traversalSteps;
+						if ( stats.intersectionTests < minInt ) minInt = stats.intersectionTests;
+						if ( stats.intersectionTests > maxInt ) maxInt = stats.intersectionTests;
+					}
+				}
+				
+				fprintf( out, "Camera: %s (az %.0f, el %.0f)\n",
+					CameraPresets[p].name, CameraPresets[p].azimuth, CameraPresets[p].elevation );
+				if ( rays )
+				{
+					fprintf( out, "Travers: avg %.3f | min %u | max %u\n",
+						(double)sumTrav / rays, minTrav, maxTrav );
+					fprintf( out, "Inter: avg %.3f | min %u | max %u\n\n",
+						(double)sumInt / rays, minInt, maxInt );
+				}
+				else
+					fprintf( out, "Travers/Inter: no rays hit the structure\n\n" );
+			}
+			fprintf( out, "\n" );
+		}
+	}
+	fclose( out );
+	printf( "\nBenchmark results written to %s\n", path );
+}
+
+// -----------------------------------------------------------
 // Update user interface (imgui)
 // -----------------------------------------------------------
 void Renderer::UI()
@@ -378,6 +488,11 @@ void Renderer::UI()
 			ImGui::TextDisabled( "Traversal/intersection min-max: waiting for rays..." );
 		if ( ImGui::Button( "Reset min/max" ) )
 			ResetExtremes();
+		
+		ImGui::InputInt( "Benchmark pixel stride", &benchStride );
+		if ( benchStride < 1 ) benchStride = 1;
+		if ( ImGui::Button( "Run full benchmark" ) )
+			RunBenchmark( "benchmark_results.txt" );
 	}
 	
 	// ray query on mouse
