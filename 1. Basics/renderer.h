@@ -57,6 +57,9 @@ public:
 	void InitializeAccelerationStructure();
 	void BuildAccelerationStructure();
 	
+	/** Clears the per-ray min/max extremes (called on every rebuild) */
+	void ResetExtremes();
+	
 	/** UI */
 	void UI();
 	
@@ -108,6 +111,10 @@ public:
 	uint64_t totalIntersections;
 	uint64_t totalTraversals;
 	uint totalRaysHitRoot;
+	
+	// Per-ray extremes, tracked continuously (rays that hit the root only)
+	uint minTraversals = (uint)-1, maxTraversals = 0;
+	uint minIntersections = (uint)-1, maxIntersections = 0;
 };
 
 } // namespace Tmpl8

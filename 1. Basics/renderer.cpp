@@ -68,9 +68,18 @@ void Renderer::InitializeAccelerationStructure()
 // -----------------------------------------------------------
 // (Re)build the BVH using the currently selected split heuristic
 // -----------------------------------------------------------
+void Renderer::ResetExtremes()
+{
+	minTraversals = (uint)-1, maxTraversals = 0;
+	minIntersections = (uint)-1, maxIntersections = 0;
+}
+
 void Renderer::BuildAccelerationStructure()
 {
 	Timer t;
+	
+	// new structure = new statistics; start the extremes fresh
+	ResetExtremes();
 	
 	scene.accelerationStructure->Build();
 	
@@ -118,6 +127,8 @@ void Renderer::InitializeRecording()
 	totalIntersections = 0;
 	totalTraversals = 0;
 	totalRaysHitRoot = 0;
+	// NOTE: min/max extremes are tracked continuously since startup and
+	// are deliberately NOT reset here (they are shown at all times).
 }
 
 void Renderer::ReportRecording() const
@@ -131,6 +142,11 @@ void Renderer::ReportRecording() const
 	printf("Average frame time: %.3f ms\n", averageMs);
 	printf("Intersections per ray that hit acceleration structure: %.3f\n", averageIntersectionsPerPixel);
 	printf("Traversal steps per that hit acceleration structure: %.3f\n", averageTraversalsPerPixel);
+	if (totalRaysHitRoot)
+	{
+		printf("Min / max traversal steps per ray: %u / %u\n", minTraversals, maxTraversals);
+		printf("Min / max intersection tests per ray: %u / %u\n", minIntersections, maxIntersections);
+	}
 	printf("-----------------------------------------\n");
 }
 
@@ -150,9 +166,10 @@ void Renderer::Tick( float deltaTime )
 	uint64_t intersections = 0, traversals = 0;
 
 	uint rayCountHitRoot = 0;
+	uint fMinTrav = (uint)-1, fMaxTrav = 0, fMinInt = (uint)-1, fMaxInt = 0;
 	
 	// lines are executed as OpenMP parallel tasks (disabled in DEBUG)
-#pragma omp parallel for schedule(dynamic) reduction(+:intersections, traversals, rayCountHitRoot)
+#pragma omp parallel for schedule(dynamic) reduction(+:intersections, traversals, rayCountHitRoot) reduction(min:fMinTrav) reduction(max:fMaxTrav) reduction(min:fMinInt) reduction(max:fMaxInt)
 	for (int y = 0; y < SCRHEIGHT; y++)
 	{
 		// trace a primary ray for each pixel on the line
@@ -170,7 +187,13 @@ void Renderer::Tick( float deltaTime )
 			traversals += stats.traversalSteps;
 			
 			if (stats.hitRoot)
+			{
 				rayCountHitRoot++;
+				if (stats.traversalSteps < fMinTrav) fMinTrav = stats.traversalSteps;
+				if (stats.traversalSteps > fMaxTrav) fMaxTrav = stats.traversalSteps;
+				if (stats.intersectionTests < fMinInt) fMinInt = stats.intersectionTests;
+				if (stats.intersectionTests > fMaxInt) fMaxInt = stats.intersectionTests;
+			}
 			
 			// translate accumulator contents to rgb32 pixels
 			screen->pixels[x + y * SCRWIDTH] = RGBF32_to_RGB8( &pixel );
@@ -182,6 +205,15 @@ void Renderer::Tick( float deltaTime )
 	totalIntersections += intersections;
 	totalTraversals += traversals;
 	totalRaysHitRoot += rayCountHitRoot;
+	
+	// keep running min/max extremes (always on, independent of recording)
+	if (rayCountHitRoot)
+	{
+		if (fMinTrav < minTraversals) minTraversals = fMinTrav;
+		if (fMaxTrav > maxTraversals) maxTraversals = fMaxTrav;
+		if (fMinInt < minIntersections) minIntersections = fMinInt;
+		if (fMaxInt > maxIntersections) maxIntersections = fMaxInt;
+	}
 	
 	// performance report - running average - ms, MRays/s
 	AnalyzeRealTimePerformance(t);
@@ -272,6 +304,17 @@ void Renderer::UI()
 		{
 			InitializeRecording();
 		}
+		
+		// per-ray min/max extremes - always visible, updated every frame
+		if ( minTraversals != (uint)-1 && maxTraversals > 0 )
+		{
+			ImGui::Text( "Traversal steps/ray: min %u | max %u", minTraversals, maxTraversals );
+			ImGui::Text( "Intersections/ray:  min %u | max %u", minIntersections, maxIntersections );
+		}
+		else
+			ImGui::TextDisabled( "Traversal/intersection min-max: waiting for rays..." );
+		if ( ImGui::Button( "Reset min/max" ) )
+			ResetExtremes();
 	}
 	
 	// ray query on mouse
