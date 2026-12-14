@@ -1,4 +1,5 @@
 #include "precomp.h"
+#include <omp.h>
 
 #include "meshLoader.h"
 
@@ -166,12 +167,15 @@ void Renderer::Tick( float deltaTime )
 	uint64_t intersections = 0, traversals = 0;
 
 	uint rayCountHitRoot = 0;
-	uint fMinTrav = (uint)-1, fMaxTrav = 0, fMinInt = (uint)-1, fMaxInt = 0;
+	const int threadCount = omp_get_max_threads();
+	vector<uint> threadMinTrav( threadCount, (uint)-1 ), threadMaxTrav( threadCount, 0 );
+	vector<uint> threadMinInt( threadCount, (uint)-1 ), threadMaxInt( threadCount, 0 );
 	
 	// lines are executed as OpenMP parallel tasks (disabled in DEBUG)
-#pragma omp parallel for schedule(dynamic) reduction(+:intersections, traversals, rayCountHitRoot) reduction(min:fMinTrav) reduction(max:fMaxTrav) reduction(min:fMinInt) reduction(max:fMaxInt)
+#pragma omp parallel for schedule(dynamic) reduction(+:intersections, traversals, rayCountHitRoot)
 	for (int y = 0; y < SCRHEIGHT; y++)
 	{
+		const int threadIdx = omp_get_thread_num();
 		// trace a primary ray for each pixel on the line
 		for (int x = 0; x < SCRWIDTH; x++)
 		{
@@ -189,16 +193,24 @@ void Renderer::Tick( float deltaTime )
 			if (stats.hitRoot)
 			{
 				rayCountHitRoot++;
-				if (stats.traversalSteps < fMinTrav) fMinTrav = stats.traversalSteps;
-				if (stats.traversalSteps > fMaxTrav) fMaxTrav = stats.traversalSteps;
-				if (stats.intersectionTests < fMinInt) fMinInt = stats.intersectionTests;
-				if (stats.intersectionTests > fMaxInt) fMaxInt = stats.intersectionTests;
+				if (stats.traversalSteps < threadMinTrav[threadIdx]) threadMinTrav[threadIdx] = stats.traversalSteps;
+				if (stats.traversalSteps > threadMaxTrav[threadIdx]) threadMaxTrav[threadIdx] = stats.traversalSteps;
+				if (stats.intersectionTests < threadMinInt[threadIdx]) threadMinInt[threadIdx] = stats.intersectionTests;
+				if (stats.intersectionTests > threadMaxInt[threadIdx]) threadMaxInt[threadIdx] = stats.intersectionTests;
 			}
 			
 			// translate accumulator contents to rgb32 pixels
 			screen->pixels[x + y * SCRWIDTH] = RGBF32_to_RGB8( &pixel );
 			accumulator[x + y * SCRWIDTH] = pixel;
 		}
+	}
+	uint fMinTrav = (uint)-1, fMaxTrav = 0, fMinInt = (uint)-1, fMaxInt = 0;
+	for ( int threadIdx = 0; threadIdx < threadCount; threadIdx++ )
+	{
+		fMinTrav = min( fMinTrav, threadMinTrav[threadIdx] );
+		fMaxTrav = max( fMaxTrav, threadMaxTrav[threadIdx] );
+		fMinInt = min( fMinInt, threadMinInt[threadIdx] );
+		fMaxInt = max( fMaxInt, threadMaxInt[threadIdx] );
 	}
 	
 	totalFrameTimeElapsed += t.elapsed() * 1000.f;
@@ -389,14 +401,15 @@ void Renderer::RunBenchmark( const char* path )
 				
 				uint64_t sumTrav = 0, sumInt = 0;
 				uint rays = 0;
-				uint minTrav = (uint)-1, maxTrav = 0, minInt = (uint)-1, maxInt = 0;
+				const int threadCount = omp_get_max_threads();
+				vector<uint> threadMinTrav( threadCount, (uint)-1 ), threadMaxTrav( threadCount, 0 );
+				vector<uint> threadMinInt( threadCount, (uint)-1 ), threadMaxInt( threadCount, 0 );
 				
 				#pragma omp parallel for schedule(dynamic) \
-					reduction(+:sumTrav, sumInt, rays) \
-					reduction(min:minTrav) reduction(max:maxTrav) \
-					reduction(min:minInt) reduction(max:maxInt)
+					reduction(+:sumTrav, sumInt, rays)
 				for ( int y = 0; y < SCRHEIGHT; y += stride )
 				{
+					const int threadIdx = omp_get_thread_num();
 					for ( int x = 0; x < SCRWIDTH; x += stride )
 					{
 						Ray ray = camera.GetPrimaryRay( (float)x, (float)y );
@@ -406,11 +419,19 @@ void Renderer::RunBenchmark( const char* path )
 						rays++;
 						sumTrav += stats.traversalSteps;
 						sumInt += stats.intersectionTests;
-						if ( stats.traversalSteps < minTrav ) minTrav = stats.traversalSteps;
-						if ( stats.traversalSteps > maxTrav ) maxTrav = stats.traversalSteps;
-						if ( stats.intersectionTests < minInt ) minInt = stats.intersectionTests;
-						if ( stats.intersectionTests > maxInt ) maxInt = stats.intersectionTests;
+						if ( stats.traversalSteps < threadMinTrav[threadIdx] ) threadMinTrav[threadIdx] = stats.traversalSteps;
+						if ( stats.traversalSteps > threadMaxTrav[threadIdx] ) threadMaxTrav[threadIdx] = stats.traversalSteps;
+						if ( stats.intersectionTests < threadMinInt[threadIdx] ) threadMinInt[threadIdx] = stats.intersectionTests;
+						if ( stats.intersectionTests > threadMaxInt[threadIdx] ) threadMaxInt[threadIdx] = stats.intersectionTests;
 					}
+				}
+				uint minTrav = (uint)-1, maxTrav = 0, minInt = (uint)-1, maxInt = 0;
+				for ( int t = 0; t < threadCount; t++ )
+				{
+					minTrav = min( minTrav, threadMinTrav[t] );
+					maxTrav = max( maxTrav, threadMaxTrav[t] );
+					minInt = min( minInt, threadMinInt[t] );
+					maxInt = max( maxInt, threadMaxInt[t] );
 				}
 				
 				fprintf( out, "Camera: %s (az %.0f, el %.0f)\n",

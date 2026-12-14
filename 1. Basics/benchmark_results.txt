@@ -1,0 +1,291 @@
+Scene: Robot
+
+Structure: BVH Midpoint
+Build: 2.2ms
+Camera: Front (az 0, el 10)
+Travers: avg 11.992 | min 2 | max 130
+Inter: avg 17.510 | min 0 | max 599
+
+Camera: Side (az 90, el 10)
+Travers: avg 11.361 | min 2 | max 138
+Inter: avg 11.416 | min 0 | max 788
+
+Camera: Rear (az 180, el 10)
+Travers: avg 13.960 | min 2 | max 90
+Inter: avg 14.776 | min 0 | max 540
+
+Camera: Top (az 35, el 70)
+Travers: avg 14.031 | min 2 | max 164
+Inter: avg 13.589 | min 0 | max 446
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 12.259 | min 2 | max 163
+Inter: avg 19.965 | min 0 | max 772
+
+
+
+Structure: BVH SAH
+Build: 11.9ms
+Camera: Front (az 0, el 10)
+Travers: avg 12.366 | min 2 | max 190
+Inter: avg 1.225 | min 0 | max 42
+
+Camera: Side (az 90, el 10)
+Travers: avg 10.485 | min 2 | max 188
+Inter: avg 0.901 | min 0 | max 50
+
+Camera: Rear (az 180, el 10)
+Travers: avg 14.437 | min 2 | max 195
+Inter: avg 1.621 | min 0 | max 47
+
+Camera: Top (az 35, el 70)
+Travers: avg 12.747 | min 2 | max 188
+Inter: avg 1.527 | min 0 | max 42
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 12.330 | min 2 | max 225
+Inter: avg 1.161 | min 0 | max 46
+
+
+
+Structure: KD-Tree
+Build: 149.2ms
+Camera: Front (az 0, el 10)
+Travers: avg 18.368 | min 6 | max 173
+Inter: avg 1.129 | min 0 | max 43
+
+Camera: Side (az 90, el 10)
+Travers: avg 16.335 | min 5 | max 161
+Inter: avg 0.980 | min 0 | max 37
+
+Camera: Rear (az 180, el 10)
+Travers: avg 20.254 | min 5 | max 138
+Inter: avg 1.420 | min 0 | max 41
+
+Camera: Top (az 35, el 70)
+Travers: avg 20.258 | min 5 | max 204
+Inter: avg 1.475 | min 0 | max 59
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 19.886 | min 5 | max 255
+Inter: avg 1.202 | min 0 | max 76
+
+
+
+Structure: Grid
+Build: 0.5ms
+Camera: Front (az 0, el 10)
+Travers: avg 18.846 | min 1 | max 49
+Inter: avg 12.495 | min 0 | max 822
+
+Camera: Side (az 90, el 10)
+Travers: avg 18.273 | min 1 | max 41
+Inter: avg 12.774 | min 0 | max 786
+
+Camera: Rear (az 180, el 10)
+Travers: avg 19.196 | min 1 | max 47
+Inter: avg 15.614 | min 0 | max 773
+
+Camera: Top (az 35, el 70)
+Travers: avg 21.418 | min 1 | max 52
+Inter: avg 11.399 | min 0 | max 778
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 23.398 | min 1 | max 59
+Inter: avg 15.172 | min 0 | max 829
+
+
+Scene: Dinosaur
+
+Structure: BVH Midpoint
+Build: 6.0ms
+Camera: Front (az 0, el 10)
+Travers: avg 17.551 | min 2 | max 133
+Inter: avg 5.368 | min 0 | max 127
+
+Camera: Side (az 90, el 10)
+Travers: avg 17.810 | min 2 | max 232
+Inter: avg 3.647 | min 0 | max 98
+
+Camera: Rear (az 180, el 10)
+Travers: avg 19.072 | min 2 | max 127
+Inter: avg 6.388 | min 0 | max 120
+
+Camera: Top (az 35, el 70)
+Travers: avg 22.307 | min 2 | max 174
+Inter: avg 7.284 | min 0 | max 191
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 17.060 | min 2 | max 143
+Inter: avg 5.147 | min 0 | max 157
+
+
+
+Structure: BVH SAH
+Build: 26.6ms
+Camera: Front (az 0, el 10)
+Travers: avg 16.548 | min 2 | max 137
+Inter: avg 1.629 | min 0 | max 29
+
+Camera: Side (az 90, el 10)
+Travers: avg 16.752 | min 2 | max 192
+Inter: avg 1.500 | min 0 | max 40
+
+Camera: Rear (az 180, el 10)
+Travers: avg 18.118 | min 2 | max 132
+Inter: avg 1.810 | min 0 | max 29
+
+Camera: Top (az 35, el 70)
+Travers: avg 20.788 | min 2 | max 191
+Inter: avg 2.115 | min 0 | max 51
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 16.149 | min 2 | max 166
+Inter: avg 1.626 | min 0 | max 41
+
+
+
+Structure: KD-Tree
+Build: 307.7ms
+Camera: Front (az 0, el 10)
+Travers: avg 25.663 | min 6 | max 153
+Inter: avg 1.961 | min 0 | max 52
+
+Camera: Side (az 90, el 10)
+Travers: avg 27.691 | min 6 | max 255
+Inter: avg 1.919 | min 0 | max 51
+
+Camera: Rear (az 180, el 10)
+Travers: avg 26.484 | min 7 | max 159
+Inter: avg 2.141 | min 0 | max 49
+
+Camera: Top (az 35, el 70)
+Travers: avg 30.217 | min 6 | max 247
+Inter: avg 2.594 | min 0 | max 97
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 24.590 | min 6 | max 168
+Inter: avg 1.874 | min 0 | max 53
+
+
+
+Structure: Grid
+Build: 0.8ms
+Camera: Front (az 0, el 10)
+Travers: avg 9.281 | min 1 | max 18
+Inter: avg 57.012 | min 0 | max 850
+
+Camera: Side (az 90, el 10)
+Travers: avg 12.383 | min 1 | max 43
+Inter: avg 51.649 | min 0 | max 1271
+
+Camera: Rear (az 180, el 10)
+Travers: avg 7.930 | min 1 | max 16
+Inter: avg 62.630 | min 0 | max 873
+
+Camera: Top (az 35, el 70)
+Travers: avg 9.315 | min 1 | max 28
+Inter: avg 77.649 | min 0 | max 1365
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 9.231 | min 1 | max 22
+Inter: avg 50.306 | min 0 | max 991
+
+
+Scene: Kitchen
+
+Structure: BVH Midpoint
+Build: 16.0ms
+Camera: Front (az 0, el 10)
+Travers: avg 6.521 | min 4 | max 19
+Inter: avg 240450.456 | min 102751 | max 396391
+
+Camera: Side (az 90, el 10)
+Travers: avg 7.277 | min 5 | max 12
+Inter: avg 155185.784 | min 23096 | max 260345
+
+Camera: Rear (az 180, el 10)
+Travers: avg 6.388 | min 2 | max 11
+Inter: avg 159667.999 | min 0 | max 396208
+
+Camera: Top (az 35, el 70)
+Travers: avg 9.145 | min 6 | max 16
+Inter: avg 321337.181 | min 158959 | max 396306
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 6.565 | min 2 | max 18
+Inter: avg 232451.656 | min 0 | max 396208
+
+
+
+Structure: BVH SAH
+Build: 387.6ms
+Camera: Front (az 0, el 10)
+Travers: avg 33.480 | min 2 | max 312
+Inter: avg 3.982 | min 0 | max 124
+
+Camera: Side (az 90, el 10)
+Travers: avg 41.984 | min 14 | max 351
+Inter: avg 5.556 | min 1 | max 145
+
+Camera: Rear (az 180, el 10)
+Travers: avg 25.229 | min 2 | max 354
+Inter: avg 3.666 | min 0 | max 115
+
+Camera: Top (az 35, el 70)
+Travers: avg 45.333 | min 12 | max 344
+Inter: avg 6.758 | min 0 | max 136
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 34.178 | min 2 | max 156
+Inter: avg 4.172 | min 0 | max 35
+
+
+
+Structure: KD-Tree
+Build: 4287.6ms
+Camera: Front (az 0, el 10)
+Travers: avg 16.865 | min 10 | max 299
+Inter: avg 1.876 | min 0 | max 62
+
+Camera: Side (az 90, el 10)
+Travers: avg 18.453 | min 11 | max 275
+Inter: avg 2.092 | min 1 | max 81
+
+Camera: Rear (az 180, el 10)
+Travers: avg 19.160 | min 10 | max 259
+Inter: avg 2.126 | min 0 | max 87
+
+Camera: Top (az 35, el 70)
+Travers: avg 41.167 | min 11 | max 407
+Inter: avg 3.581 | min 0 | max 114
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 15.461 | min 10 | max 217
+Inter: avg 1.903 | min 0 | max 39
+
+
+
+Structure: Grid
+Build: 6.3ms
+Camera: Front (az 0, el 10)
+Travers: avg 2.101 | min 1 | max 46
+Inter: avg 61.520 | min 0 | max 14989
+
+Camera: Side (az 90, el 10)
+Travers: avg 5.294 | min 1 | max 45
+Inter: avg 79.498 | min 2 | max 4829
+
+Camera: Rear (az 180, el 10)
+Travers: avg 3.677 | min 1 | max 46
+Inter: avg 130.192 | min 2 | max 18878
+
+Camera: Top (az 35, el 70)
+Travers: avg 22.621 | min 1 | max 45
+Inter: avg 732.111 | min 0 | max 18978
+
+Camera: Close-up (az 25, el 5)
+Travers: avg 2.099 | min 1 | max 40
+Inter: avg 29.835 | min 0 | max 4024
+
+
