@@ -12,6 +12,27 @@ enum MeshType : uint8_t
 	Kitchen
 };
 
+// Named camera angles, applied relative to the current mesh's bounding
+// sphere (see Renderer::ApplyCameraPreset). Used both from the UI and by
+// the automated benchmark (Renderer::RunBenchmark).
+struct CameraPreset
+{
+	const char* name;
+	float azimuth;     // degrees around the mesh center
+	float elevation;   // degrees above the horizontal plane
+	float distFactor;  // camera distance = distFactor * mesh bounding radius
+};
+
+inline const CameraPreset CameraPresets[] =
+{
+	{ "Front",    0.f,   10.f, 2.6f },
+	{ "Side",    90.f,   10.f, 2.6f },
+	{ "Rear",   180.f,   10.f, 2.6f },
+	{ "Top",     35.f,   70.f, 2.8f },
+	{ "Close-up", 25.f,   5.f, 1.5f },
+};
+inline const int CameraPresetCount = sizeof( CameraPresets ) / sizeof( CameraPresets[ 0 ] );
+
 class Renderer : public TheApp
 {
 public:
@@ -24,6 +45,10 @@ public:
 	
 	/** Mesh loading shared by the UI and the benchmark */
 	void LoadMeshFor( int type );
+	
+	/** Camera angle presets (see CameraPresets) */
+	void ApplyCameraPreset( int idx );
+	void ApplyCameraPreset( const float3& center, const float radius, const CameraPreset& preset );
 
 	void Shutdown() override
 	{
@@ -115,6 +140,7 @@ public:
 	// Per-ray extremes, tracked continuously (rays that hit the root only)
 	uint minTraversals = (uint)-1, maxTraversals = 0;
 	uint minIntersections = (uint)-1, maxIntersections = 0;
+	int cameraPreset = 0;	// index into CameraPresets
 };
 
 } // namespace Tmpl8

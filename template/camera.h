@@ -28,6 +28,31 @@ public:
 		const float3 P = topLeft + u * (topRight - topLeft) + v * (bottomLeft - topLeft);
 		return Ray( camPos, normalize( P - camPos ) );
 	}
+	// Position the camera on a sphere around 'center' and look at it.
+	// azimuth/elevation in degrees; 'distance' is measured from center.
+	// Keeps the template's default field of view (frustum half-height 1
+	// at distance 2, i.e. ~53 degrees vertical), so the framing is
+	// consistent with the manual WASD camera.
+	void SetFromAngles( const float3& center, const float distance,
+		const float azimuthDegrees, const float elevationDegrees )
+	{
+		const float az = azimuthDegrees * 0.0174532925f;   // deg -> rad
+		const float el = elevationDegrees * 0.0174532925f;
+		camPos = center + distance * float3(
+			cosf( el ) * sinf( az ),
+			sinf( el ),
+			cosf( el ) * cosf( az ) );
+		camTarget = center;
+		const float3 ahead = normalize( camTarget - camPos );
+		// pick a reference up that isn't parallel to the view direction
+		float3 tmpUp( 0, 1, 0 );
+		if ( fabsf( ahead.y ) > 0.99f ) tmpUp = float3( 0, 0, 1 );
+		float3 right = normalize( cross( tmpUp, ahead ) );
+		float3 up = normalize( cross( ahead, right ) );
+		topLeft = camPos + 2 * ahead - aspect * right + up;
+		topRight = camPos + 2 * ahead + aspect * right + up;
+		bottomLeft = camPos + 2 * ahead - aspect * right - up;
+	}
 	bool HandleInput( const float t )
 	{
 		if (!WindowHasFocus()) return false;

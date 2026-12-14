@@ -271,6 +271,54 @@ void Renderer::MeshUI()
 }
 
 // -----------------------------------------------------------
+// Camera angle presets
+// -----------------------------------------------------------
+void Renderer::ApplyCameraPreset( const float3& center, const float radius, const CameraPreset& preset )
+{
+	// Keep the camera inside the room (walls: x -3..3, y -1..2, z -4..3)
+	// so preset views are never blocked by the wall planes.
+	float3 dir = normalize( float3(
+		cosf( preset.elevation * 0.0174532925f ) * sinf( preset.azimuth * 0.0174532925f ),
+		sinf( preset.elevation * 0.0174532925f ),
+		cosf( preset.elevation * 0.0174532925f ) * cosf( preset.azimuth * 0.0174532925f ) ) );
+	float dist = preset.distFactor * radius;
+	// clip distance to the room bounds along dir (slab test from center)
+	const float3 lo( -2.85f, -0.85f, -3.85f ), hi( 2.85f, 1.85f, 2.85f );
+	const float c[3] = { center.x, center.y, center.z };
+	const float d[3] = { dir.x, dir.y, dir.z };
+	const float bLo[3] = { lo.x, lo.y, lo.z };
+	const float bHi[3] = { hi.x, hi.y, hi.z };
+	for ( int i = 0; i < 3; i++ )
+	{
+		if ( fabsf( d[i] ) > 1e-6f )
+		{
+			const float bound = ( d[i] > 0 ? bHi[i] : bLo[i] );
+			const float t = ( bound - c[i] ) / d[i];
+			if ( t > 0.2f ) dist = fminf( dist, t - 0.1f );
+		}
+	}
+	dist = fmaxf( dist, 0.3f );
+	camera.SetFromAngles( center, dist, preset.azimuth, preset.elevation );
+}
+
+void Renderer::ApplyCameraPreset( int idx )
+{
+	if ( idx < 0 || idx >= CameraPresetCount ) return;
+	// mesh bounding sphere
+	float3 mn( 1e30f, 1e30f, 1e30f ), mx( -1e30f, -1e30f, -1e30f );
+	const vector<Tri>& tris = scene.accelerationStructure->tris;
+	for ( const Tri& t : tris )
+		for ( const float3* v : { &t.v0, &t.v1, &t.v2 } )
+		{
+			mn.x = fminf( mn.x, v->x ); mn.y = fminf( mn.y, v->y ); mn.z = fminf( mn.z, v->z );
+			mx.x = fmaxf( mx.x, v->x ); mx.y = fmaxf( mx.y, v->y ); mx.z = fmaxf( mx.z, v->z );
+		}
+	const float3 center = ( mn + mx ) * 0.5f;
+	const float radius = 0.5f * length( mx - mn );
+	ApplyCameraPreset( center, fmaxf( radius, 0.1f ), CameraPresets[ idx ] );
+}
+
+// -----------------------------------------------------------
 // Update user interface (imgui)
 // -----------------------------------------------------------
 void Renderer::UI()
@@ -288,6 +336,21 @@ void Renderer::UI()
 	if (ImGui::Combo("Mesh", &meshType, "Robot\0Dinosaur\0Kitchen\0"))
 	{
 		MeshUI();
+	}
+
+	// camera angle presets (applied relative to the current mesh bounds)
+	{
+		char camNames[128] = "";
+		char* p = camNames;
+		for ( int i = 0; i < CameraPresetCount; i++ )
+		{
+			const int len = (int)strlen( CameraPresets[i].name );
+			memcpy( p, CameraPresets[i].name, len );
+			p += len;
+			*p++ = '\0';
+		}
+		if ( ImGui::Combo( "Camera angle", &cameraPreset, camNames ) )
+			ApplyCameraPreset( cameraPreset );
 	}
 
 	AccelerationStructureUI();
