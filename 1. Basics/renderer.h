@@ -21,6 +21,9 @@ public:
 	void Tick( float deltaTime );
 	void MeshUI();
 	void AccelerationStructureUI();
+	
+	/** Mesh loading shared by the UI and the benchmark */
+	void LoadMeshFor( int type );
 
 	void Shutdown() override
 	{

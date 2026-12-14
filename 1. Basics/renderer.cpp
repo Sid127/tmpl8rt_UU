@@ -196,19 +196,23 @@ void Renderer::Tick( float deltaTime )
 	camera.HandleInput( deltaTime );
 }
 
-void Renderer::MeshUI()
+// -----------------------------------------------------------
+// Load the mesh for the given MeshType into the current acceleration
+// structure (shared by the UI and the automated benchmark)
+// -----------------------------------------------------------
+void Renderer::LoadMeshFor( int type )
 {
 	const char* meshPath;
 	float scale = 1.f;
 	float3 rotation = float3(0);
 	float3 position = float3( 0, -0.3f, 0.5f );
 		
-	if (static_cast<MeshType>(meshType) == Robot)
+	if (static_cast<MeshType>(type) == Robot)
 	{
 		scale = 1.3f;
 		meshPath = "../assets/unity.tri";
 	}
-	else if (static_cast<MeshType>(meshType) == Dinosaur)
+	else if (static_cast<MeshType>(type) == Dinosaur)
 	{
 		scale = 2.f;
 		rotation.z = 110.f;
@@ -226,7 +230,11 @@ void Renderer::MeshUI()
 		
 	if (!meshLoader::LoadMesh( meshPath, scale, position, rotation, scene.accelerationStructure->tris))
 		FatalError((std::string("Could not load ") + meshPath).c_str());
-		
+}
+
+void Renderer::MeshUI()
+{
+	LoadMeshFor( meshType );
 	BuildAccelerationStructure();
 }
 
